@@ -1,0 +1,98 @@
+// ---------- router ----------
+function render() {
+  const h = location.hash.slice(1) || '/';
+  const [, a, b, c] = h.split('/');
+  const el = $('#app');
+  document.querySelectorAll('.tabs a').forEach(t => t.classList.toggle('on', t.dataset.tab === (a === 'draft' ? 'draft' : a === 'stats' ? 'stats' : 'home')));
+  const p = b && getProject(b);
+  if (a === 'p' && p) el.innerHTML = projectView(p);
+  else if (a === 'share' && p) { shareView(p); }
+  else if (a === 'chart' && p && (p.charts || []).find(x => x.id === c)) { chartView(p, p.charts.find(x => x.id === c)); }
+  else if (a === 'pattern' && p && (p.patterns || []).find(x => x.id === c)) { patternView(p, p.patterns.find(x => x.id === c)); }
+  else if (a === 'info' && p) el.innerHTML = infoView(p);
+  else if (a === 'stats') el.innerHTML = statsView();
+  else if (a === 'setup') wizView(b || 'new');
+  else if (a === 'draft') el.innerHTML = draftView();
+  else el.innerHTML = homeView();
+  el.classList.toggle('wide', a === 'pattern' || a === 'chart');
+  if (a !== 'setup') WZ = null;
+  window.scrollTo(0, 0); centerSegs();
+}
+window.addEventListener('hashchange', render);
+
+// ---------- actions ----------
+const actions = {
+  close: closeDialog,
+  'part-done': el => { const p = getProject(location.hash.split('/')[2]), s = p && p.sections.find(x => x.id === el.dataset.sid); if (!s) return; s.parts[+el.dataset.k].actual = +el.dataset.n; save(); render(); },
+  'part-undo': el => { const p = getProject(location.hash.split('/')[2]), s = p && p.sections.find(x => x.id === el.dataset.sid); if (!s) return; delete s.parts[+el.dataset.k].actual; save(); render(); },
+  'toggle-archive': () => { S.archiveOpen = !S.archiveOpen; save(); render(); },
+  'new-project': () => { WZ = null; location.hash = '#/setup/new'; },
+  'edit-project': t => { WZ = null; location.hash = '#/setup/' + t.dataset.id; },
+  sample: () => { const p = makeSample(); S.projects.push(p); save(); location.hash = '#/p/' + p.id; render(); },
+  'save-project': t => {
+    const name = $('#p-name').value.trim() || 'Untitled sweater';
+    const est = parseFloat($('#p-est').value) || 0;
+    if (t.dataset.id) { const p = getProject(t.dataset.id); p.name = name; p.estHours = est; p.sections = parseSections($('#p-secs').value, p.sections); }
+    else { const p = { id: uid(), name, created: Date.now(), sections: parseSections($('#p-secs').value), logs: [], estHours: est }; S.projects.push(p); location.hash = '#/p/' + p.id; }
+    save(); closeDialog(); render();
+  },
+  'delete-project': t => { const dp = getProject(t.dataset.id); if (!dp) return; const nl = dp.logs.length, np = (dp.patterns || []).length, nc = (dp.charts || []).length; if (!confirm(`Delete “${dp.name}”?\n\nThis permanently removes its ${nl} logged entr${nl === 1 ? 'y' : 'ies'}${np ? `, ${np} pattern file${np === 1 ? '' : 's'}` : ''}${nc ? ` and ${nc} chart${nc === 1 ? '' : 's'}` : ''}. It can't be undone.`)) return; (getProject(t.dataset.id).patterns || []).forEach(x => idb.del(x.id)); if (S.active && S.active.pid === t.dataset.id) S.active = null; S.projects = S.projects.filter(p => p.id !== t.dataset.id); save(); closeDialog(); location.hash = '#/'; render(); },
+  pick: t => {
+    const p = getProject(location.hash.split('/')[2]); if (!p) return;
+    if (S.active && S.active.pid === p.id && S.active.sid !== t.dataset.id) { saveActive(); startSession(p.id, t.dataset.id); }
+    sel[p.id] = t.dataset.id; render();
+  },
+  start: () => { const p = getProject(location.hash.split('/')[2]); startSession(p.id, selectedSection(p)); render(); },
+  tap: () => {
+    const p = getProject(location.hash.split('/')[2]); if (!p) return;
+    if (!S.active) { if (selectedSection(p)) { startSession(p.id, selectedSection(p)); render(); } return; } // first press just starts the clock
+    if (S.active.pid !== p.id) return;
+    if (!S.active.resumedAt) { S.active.resumedAt = Date.now(); }
+    S.active.taps.push(elapsed(S.active)); save();
+    if (navigator.vibrate) navigator.vibrate(12);
+    render(); window.scrollTo(0, 0);
+  },
+  undo: () => { if (S.active) { S.active.taps.pop(); save(); render(); } },
+  toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); render(); },
+  finish: finishDialog,
+  'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt($('#f-rows').value) || 0); closeDialog(); render(); },
+  'discard-session': () => { if (confirm('Discard this session?')) { S.active = null; save(); keepAwake(false); closeDialog(); render(); } },
+  'set-row': t => setRowDialog(getProject(t.dataset.pid)),
+  'save-setrow': t => { const p = getProject(t.dataset.pid), n = parseInt($('#sr-n').value); if (isNaN(n) || n < 0) return; if (setRowsDone(p, $('#sr-sid').value, n)) bumpStatus(p); save(); closeDialog(); render(); },
+  'add-log': t => logDialog(getProject(t.dataset.pid), null),
+  'edit-log': t => logDialog(getProject(t.dataset.pid), t.dataset.id),
+  'save-log': t => {
+    const p = getProject(t.dataset.pid); const when = new Date($('#l-when').value);
+    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 };
+    if (t.dataset.id) Object.assign(p.logs.find(l => l.id === t.dataset.id), data);
+    else { p.logs.push({ id: uid(), src: 'manual', ...data }); bumpStatus(p); }
+    save(); closeDialog(); render();
+  },
+  'delete-log': t => { const p = getProject(t.dataset.pid); p.logs = p.logs.filter(l => l.id !== t.dataset.id); save(); closeDialog(); render(); },
+  'del-pattern': t => { if (confirm('Remove this pattern file from the project?')) removePattern(t.dataset.pid, t.dataset.id); },
+  unit: t => { draftSetUnit(S.draft, t.dataset.u); save(); render(); }
+};
+document.addEventListener('change', e => { const sid = e.target.dataset.status; if (sid) { const sp = getProject(sid); if (sp) { sp.status = e.target.value; save(); render(); } return; } const u = e.target.dataset.upload; if (u && e.target.files.length) { addPatternFiles(u, [...e.target.files]); e.target.value = ''; } });
+document.addEventListener('click', e => {
+  const pv = e.target.closest('[data-pv]'); if (pv) return pvAction(pv.dataset.pv, pv);
+  const dl = e.target.closest('[data-dl]'); if (dl) return exportCard(+dl.dataset.dl, false);
+  const sh = e.target.closest('[data-share]'); if (sh) return exportCard(+sh.dataset.share, true);
+  const t = e.target.closest('[data-act]'); if (t && actions[t.dataset.act]) actions[t.dataset.act](t);
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset.draft; if (!k) return;
+  if (!S.draft) S.draft = defaultDraft();
+  S.draft[k] = e.target.tagName === 'SELECT' ? e.target.value : parseFloat(e.target.value) || 0;
+  save();
+  if (e.target.tagName === 'SELECT') return render();
+  if (k === 'evenFrom' || k === 'evenTo') $('#even-out').innerHTML = evenOutputHTML();
+  else $('#draft-out').innerHTML = draftOutputHTML();
+});
+
+if (!S.draft) S.draft = defaultDraft();
+Object.keys(defaultDraft()).forEach(k => { if (!(k in S.draft)) S.draft[k] = defaultDraft()[k]; });
+if (S.active && S.active.resumedAt) keepAwake(true);
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+document.addEventListener('change', e => { if (e.target.id === 'sr-sid') { const p = getProject(location.hash.split('/')[2]); if (p) $('#sr-n').value = rowsDone(p, e.target.value); } });

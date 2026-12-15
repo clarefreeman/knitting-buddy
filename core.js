@@ -1,0 +1,139 @@
+// ---------- store ----------
+const KEY = 'knittingbuddy.v1';
+const uid = () => Math.random().toString(36).slice(2, 9);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let S = load();
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.projects) return s; } catch (e) {}
+  return { projects: [], active: null, draft: null };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+const getProject = id => S.projects.find(p => p.id === id);
+
+// ---------- formatting ----------
+function fmtDur(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return sec + 's';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return h + 'h' + String(m).padStart(2, '0') + 'm';
+  return m + 'm ' + String(sec % 60).padStart(2, '0') + 's';
+}
+const fmtClock = sec => {
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
+};
+const fmtNum = n => Math.round(n).toLocaleString();
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+
+// ---------- parsing the sections text ----------
+// one per line: "Name, target rows, stitches per row"
+function parseSections(text, existing = []) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map((line, i) => {
+    const [name, rows, sts] = line.split(',').map(x => x.trim());
+    const prev = existing.find(s => s.name === name);
+    return { id: prev ? prev.id : uid(), name, target: parseInt(rows) || 0, sts: parseInt(sts) || 0 };
+  });
+}
+const sectionsText = secs => secs.map(s => [s.name, s.target || '', s.sts || ''].join(', ').replace(/(, )+$/, '')).join('\n');
+
+const TEMPLATES = {
+  'Top-down raglan': 'Yoke, 60, 250\nBody, 140, 220\nLeft sleeve, 110, 60\nRight sleeve, 110, 60\nRibbing, 14, 220',
+  'Seamless bottom-up': 'Body ribbing, 14, 220\nBody, 130, 220\nLeft sleeve, 110, 60\nRight sleeve, 110, 60\nYoke, 60, 250',
+  'Flat pieces (drop shoulder)': 'Back, 160, 110\nFront, 160, 110\nLeft sleeve, 110, 60\nRight sleeve, 110, 60\nFinishing',
+  'Custom': 'Section 1, 100\nSection 2, 100'
+};
+
+// ---------- project status ----------
+const STATUSES = [['planned', 'Planned', 'gray'], ['progress', 'In progress', ''], ['hold', 'On hold', 'blue'], ['finished', 'Finished', 'green'], ['frogged', 'Frogged', 'pink']];
+// an explicit status wins; projects made before statuses existed are worked out from their progress
+function projStatus(p) {
+  if (p.status) return p.status;
+  const s = stats(p); return s.pct >= 1 ? 'finished' : s.totalRows ? 'progress' : 'planned';
+}
+const statusPill = p => { const k = projStatus(p), x = STATUSES.find(s => s[0] === k) || STATUSES[0]; return `<span class="pill ${x[2]}">${x[1]}</span>`; };
+const statusRank = p => STATUSES.findIndex(s => s[0] === projStatus(p));
+// starting to knit a planned or paused project makes it "in progress"
+function bumpStatus(p) { if (p && (p.status === 'planned' || p.status === 'hold')) p.status = 'progress'; }
+
+// ---------- stats ----------
+function stats(p) {
+  const sec = {}, rows = {}, timedSec = {}, timedRows = {};
+  p.sections.forEach(s => { sec[s.id] = 0; rows[s.id] = 0; timedSec[s.id] = 0; timedRows[s.id] = 0; });
+  let totalSec = 0, totalRows = 0, tS = 0, tR = 0;
+  p.logs.forEach(l => {
+    if (!(l.sid in sec)) return;
+    sec[l.sid] += l.sec; rows[l.sid] += l.rows; totalSec += l.sec; totalRows += l.rows;
+    if (l.rows > 0 && l.sec > 0) { timedSec[l.sid] += l.sec; timedRows[l.sid] += l.rows; tS += l.sec; tR += l.rows; }
+  });
+  // seconds per stitch across sections with known stitches/row
+  let ps = 0, pst = 0;
+  p.sections.forEach(s => { if (s.sts && timedRows[s.id]) { ps += timedSec[s.id]; pst += timedRows[s.id] * s.sts; } });
+  const secPerStitch = pst ? ps / pst : 0;
+  const avg = tR ? tS / tR : 0;
+  let remaining = 0, targetRows = 0, doneCapped = 0, missing = false;
+  const per = p.sections.map(s => {
+    const avgS = timedRows[s.id] ? timedSec[s.id] / timedRows[s.id] : 0;
+    const left = Math.max(0, s.target - rows[s.id]);
+    let rowSec = avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
+    const est = left * rowSec;
+    if (s.target) { targetRows += s.target; doneCapped += Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
+    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? Math.min(1, rows[s.id] / s.target) : 0 };
+  });
+  return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing };
+}
+function allTimePace() {
+  let s = 0, st = 0;
+  S.projects.forEach(p => { const x = stats(p); if (x.secPerStitch) { s += 1; st += x.secPerStitch; } });
+  return s ? st / s : 0;
+}
+const sessionPoints = p => p.logs.filter(l => l.rows > 0 && l.sec > 0).sort((a, b) => a.start - b.start).map(l => l.sec / l.rows);
+
+// ---------- charts ----------
+function areaChart(vals, { w = 520, h = 120, color = '#7c94f8', dot = true, id = 'g' } = {}) {
+  if (vals.length < 2) return `<div class="label" style="padding:18px 0">Log a couple of sessions to see your pace.</div>`;
+  const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const pad = 8;
+  const pts = vals.map((v, i) => [pad + i * (w - 2 * pad) / (vals.length - 1), h - pad - 14 - (v - min) / span * (h - 2 * pad - 30)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const last = pts[pts.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L${last[0]} ${h} L${pts[0][0]} ${h}Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    ${dot ? `<circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${color}"/>` : ''}</svg>`;
+}
+function spark(vals, color = '#367272') {
+  if (vals.length < 2) return '<svg class="chart" viewBox="0 0 200 50" style="height:46px"></svg>';
+  const w = 200, h = 50, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const pts = vals.map((v, i) => [4 + i * (w - 8) / (vals.length - 1), h - 6 - (v - min) / span * (h - 14)]);
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:46px"><path d="${pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+// ---------- sample data ----------
+function makeSample() {
+  const secs = parseSections(TEMPLATES['Top-down raglan']);
+  const p = { id: uid(), name: 'Autumn Raglan (sample)', created: Date.now() - 40 * 864e5, sections: secs, logs: [], estHours: 9 };
+  const order = [secs[4], secs[1], secs[2], secs[3], secs[0]]; // ribbing, body, sleeves, yoke
+  const doneAt = { [secs[0].id]: 0.5 };
+  let day = 38, oi = 0, done = 0;
+  while (oi < order.length && day > 1) {
+    const s = order[oi], goal = s.target * (doneAt[s.id] ?? 1);
+    const rows = Math.min(Math.ceil(10 + Math.random() * 30), goal - done);
+    if (rows <= 0) { oi++; done = 0; continue; }
+    const learn = 1.15 - 0.2 * (38 - day) / 38; // gets faster
+    const secPerRow = s.sts * 0.62 * learn * (0.9 + Math.random() * 0.25);
+    const hour = Math.random() < .7 ? 19 + Math.floor(Math.random() * 3) : 8 + Math.floor(Math.random() * 10);
+    const start = new Date(Date.now() - day * 864e5); start.setHours(hour, Math.floor(Math.random() * 50), 0, 0);
+    p.logs.push({ id: uid(), sid: s.id, start: +start, sec: Math.round(rows * secPerRow), rows, src: Math.random() < .5 ? 'taps' : 'timer' });
+    done += rows; day -= Math.random() < .55 ? 1 : 2;
+    if (Math.random() < .12) day -= 3;
+  }
+  return p;
+}
+
+// keep the selected pill of a scrolling .seg bar in view after the page is redrawn
+function centerSegs(root = document) {
+  root.querySelectorAll('.seg').forEach(sg => { const b = sg.querySelector('button.on'); if (!b || sg.scrollWidth <= sg.clientWidth + 2) return;
+    sg.scrollLeft += b.getBoundingClientRect().left - sg.getBoundingClientRect().left - (sg.clientWidth - b.offsetWidth) / 2; });
+}

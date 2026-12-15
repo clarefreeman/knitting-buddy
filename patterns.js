@@ -1,0 +1,457 @@
+// ---------- pattern files: PDFs & images, stored in IndexedDB ----------
+const idb = (() => {
+  let db;
+  const open = () => db ? Promise.resolve(db) : new Promise((res, rej) => {
+    const r = indexedDB.open('kb-files', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => { db = r.result; res(db); };
+    r.onerror = () => rej(r.error);
+  });
+  const tx = (mode, fn) => open().then(d => new Promise((res, rej) => {
+    const t = d.transaction('files', mode), rq = fn(t.objectStore('files'));
+    t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error);
+  }));
+  return { put: (k, v) => tx('readwrite', s => s.put(v, k)), get: k => tx('readonly', s => s.get(k)), del: k => tx('readwrite', s => s.delete(k)) };
+})();
+
+let pdfReady;
+const loadPdfJs = () => window.pdfjsLib ? Promise.resolve() : (pdfReady = pdfReady || new Promise((res, rej) => {
+  const s = document.createElement('script'); s.src = 'vendor/pdf.min.js';
+  s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; res(); };
+  s.onerror = () => { pdfReady = null; rej(new Error('pdf.js failed to load')); };
+  document.head.appendChild(s);
+}));
+
+function patternsCard(p) {
+  const list = (p.patterns || []).map(pt => `<div class="list-item"><div style="min-width:0"><b>${esc(pt.name)}</b><div class="meta">${pt.type === 'pdf' ? 'PDF' : 'Image'}${pt.pages > 1 ? ' · ' + pt.pages + ' pages' : ''}${pt.page > 1 ? ' · page ' + pt.page : ''}</div></div>
+    <div style="display:flex;gap:6px"><a class="btn sm dark" href="#/pattern/${p.id}/${pt.id}">Open</a><button class="btn sm" data-act="del-pattern" data-pid="${p.id}" data-id="${pt.id}">Remove</button></div></div>`).join('');
+  return `<div class="eyebrow">Patterns</div><div class="card">${list || '<div class="label">Attach a PDF or a photo of your pattern to follow along with a row marker.</div>'}
+    <label class="btn" style="margin-top:12px;width:100%;cursor:pointer">Add PDF or image<input type="file" accept="application/pdf,image/*" multiple hidden data-upload="${p.id}"></label></div>`;
+}
+
+async function addPatternFiles(pid, files) {
+  const p = getProject(pid); if (!p) return;
+  p.patterns = p.patterns || [];
+  for (const f of files) {
+    const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+    if (!isPdf && !f.type.startsWith('image/')) continue;
+    const id = uid();
+    await idb.put(id, { blob: f, name: f.name, type: isPdf ? 'pdf' : 'img' });
+    p.patterns.push({ id, name: f.name.replace(/\.[^.]+$/, ''), type: isPdf ? 'pdf' : 'img', pages: 1, page: 1, zoom: 1, focus: true, auto: true, marks: {} });
+  }
+  save(); render();
+}
+async function removePattern(pid, id) {
+  const p = getProject(pid); if (!p) return;
+  p.patterns = (p.patterns || []).filter(x => x.id !== id); await idb.del(id); save(); render();
+}
+
+// ---------- viewer ----------
+let PV = null;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const DEFAULT_KEYS = 'row, rnd, round, short row, set-up short row, setup short row, set-up row';
+
+async function patternView(p, pat) {
+  const el = $('#app');
+  pat.sp = pat.sp || {}; if (pat.snap === undefined) pat.snap = true;
+  PV = { p, pat, n: 1, token: 0, doc: null, img: null, boxes: {}, want: null };
+  el.innerHTML = `<a class="back" href="#/p/${p.id}">‹ ${esc(p.name)}</a>
+    <div class="pv-top"><h2>${esc(pat.name)}</h2></div>
+    <div id="pv-sections"></div>
+    <div class="pv-tools">
+      ${pat.type === 'pdf' && p.sections.length ? `<div class="pv-grp"><button class="btn sm" data-pv="pages">Pages</button></div>` : ''}
+      ${pat.type === 'pdf' ? `<div class="pv-grp"><button class="btn sm" data-pv="prev">‹</button><span id="pv-page" class="label"></span><button class="btn sm" data-pv="next">›</button></div>` : ''}
+      <div class="pv-grp"><button class="btn sm" data-pv="zout">−</button><span class="label">Zoom</span><button class="btn sm" data-pv="zin">+</button></div>
+      <div class="pv-grp" id="pv-free"><button class="btn sm" data-pv="hout">Thinner</button><button class="btn sm" data-pv="hin">Thicker</button></div>
+      <div class="pv-grp"><button class="btn sm" data-pv="focus" id="pv-focus" title="Focus: dim everything except the current row"></button><button class="btn sm" data-pv="auto" id="pv-auto" title="Auto-advance: move to the next page or row group by itself"></button><button class="btn sm" data-pv="chartmode" id="pv-chart" title="Follow a printed chart: turns off row snapping on this page so you can size the marker to one chart row"></button><button class="btn sm" data-pv="key" id="pv-key" style="display:none">Key</button><button class="btn sm" data-pv="settings">Settings</button></div>
+    </div>
+    <div id="pv-rep"></div>
+    <div class="pv-scroll" id="pv-scroll"><div class="pv-wrap" id="pv-wrap"><canvas id="pv-canvas"></canvas><div id="pv-rows"></div><div class="pv-band" id="pv-band"><i class="pv-grip" id="pv-grip"></i></div></div><div class="empty" id="pv-msg">Loading pattern…</div></div>
+    <div class="label" id="pv-hint" style="margin:8px 4px 0"></div>
+    <div class="pv-bar" id="pv-bar"></div>`;
+  pvSections(); pvToggles(); pvBar();
+  try {
+    const rec = await idb.get(pat.id);
+    if (!rec) throw new Error('File not found on this device.');
+    if (pat.type === 'pdf') {
+      await loadPdfJs();
+      PV.doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise;
+      if (pat.pages !== PV.doc.numPages) { pat.pages = PV.doc.numPages; save(); }
+    } else {
+      PV.img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(rec.blob); });
+    }
+    const [a, b] = pvRange(); PV.n = clamp(pat.page || 1, a, b);
+    $('#pv-msg').remove(); pvBind(); pvRender();
+  } catch (e) {
+    const m = $('#pv-msg'); if (m) m.innerHTML = `<h2>Couldn't open this file</h2><p>${esc(e.message || e)}</p>`;
+  }
+}
+
+// pages that belong to the selected section
+function pvRange() {
+  const { p, pat } = PV, N = pat.pages || 1, r = pat.sp && pat.sp[selectedSection(p)];
+  if (pat.secOnly !== false && r && r[0]) { const a = clamp(r[0], 1, N); return [a, clamp(r[1] || r[0], a, N)]; }
+  return [1, N];
+}
+function pvLabel() {
+  const el = $('#pv-page'); if (!el) return; const [a, b] = pvRange(), N = PV.pat.pages;
+  el.textContent = a === 1 && b === N ? `${PV.n} / ${N}` : `p. ${PV.n} · pages ${a}–${b}`;
+}
+function pvSections() {
+  const box = $('#pv-sections'); if (!box) return; const p = PV.p;
+  if (p.sections.length < 2) { box.innerHTML = ''; return; }
+  const cur = selectedSection(p);
+  box.innerHTML = `<div class="seg" style="margin-bottom:10px">${p.sections.map(s => `<button class="${s.id === cur ? 'on' : ''}" data-pv="sec" data-id="${s.id}">${esc(s.name)}</button>`).join('')}</div>`; centerSegs(box);
+}
+
+// ---------- reading the PDF's text: columns, lines, rows ----------
+function rowRegex() {
+  const keys = (PV.pat.rowKey || DEFAULT_KEYS).split(',').map(s => s.trim()).filter(Boolean);
+  const src = keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + 's?').join('|');
+  return new RegExp('^\\s*(?:' + src + ')\\b(?:[^:\\d]{0,14}\\d|[^:]{0,24}:)', 'i');
+}
+// Where does the right-hand column start? Look for a common left edge in the middle of the page,
+// backed by a common left margin, with very little text running across the gutter.
+function pvColumnSplit(items) {
+  const n = items.length; if (n < 12) return null;
+  const hist = new Array(102).fill(0); items.forEach(i => { hist[clamp(Math.round(i.x0 * 100), 0, 100)]++; });
+  const agg = b => (hist[b - 1] || 0) + hist[b] + (hist[b + 1] || 0);
+  let r = -1, rc = 0; for (let b = 30; b <= 80; b++) { const c = agg(b); if (c > rc) { rc = c; r = b; } }
+  if (r < 0 || rc < Math.max(5, n * .1)) return null;
+  let lc = 0; for (let b = 0; b <= r - 15; b++) lc = Math.max(lc, agg(b)); if (lc < Math.max(5, n * .1)) return null;
+  const split = (r - 2) / 100;
+  if (items.filter(i => i.x0 < split - .02 && i.x1 > split + .02).length > n * .12) return null;
+  return split;
+}
+function pvGapSplit(items) { // fallback: an empty vertical strip near the middle
+  const bins = new Array(100).fill(0);
+  items.forEach(i => { if (i.x1 - i.x0 > .6) return; for (let b = Math.floor(i.x0 * 100); b <= Math.min(99, Math.floor(i.x1 * 100)); b++) bins[b]++; });
+  let split = null, best = 0;
+  for (let b = 25; b < 75;) { if (bins[b] === 0) { let e = b; while (e < 75 && bins[e] === 0) e++; if (e - b >= 2 && e - b > best) { best = e - b; split = (b + e) / 200; } b = e; } else b++; }
+  return split;
+}
+function lineColored(cv, l) { // coloured (e.g. blue) text is usually a note or heading, not a row
+  const W = cv.width, H = cv.height, x = Math.max(0, Math.floor(l.x0 * W)), y = Math.max(0, Math.floor(l.y0 * H));
+  const w = Math.min(W - x, Math.ceil((l.x1 - l.x0) * W)), h = Math.min(H - y, Math.ceil((l.y1 - l.y0) * H)); if (w <= 0 || h <= 0) return false;
+  const d = cv.getContext('2d').getImageData(x, y, w, h).data; let n = 0, sat = 0;
+  for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx < 170) { n++; sat += mx - mn; } }
+  return n > 20 && sat / n > 45;
+}
+const REPROWS = /^\s*rep(?:eat)?\s+(?:rows?|rnds?|rounds?)\b/i; // "Repeat rows 1-4..." but not a wrapped "repeat from * to *"
+const chartLabel = t => /^\s*(?:rows?|rnds?|rounds?)\s*\d+\s*(?:\([^)]*\))?\s*$/i.test(t) || /^\s*rep(?:eat)?\s+[-\d(]/i.test(t);
+// a row start needs a colon soon after its label, or a stitch instruction straight after it (so a chart label merged into a sentence doesn't count)
+const realRow = t => { const m = t.match(/^\s*[A-Za-z\- ]+?\s*\d+(?:\s*(?:to|and|[-\u2013\u2014&])\s*\d+)?(?:\s*\([^)]*\))*/); const rest = m ? t.slice(m[0].length) : t; return /^\s*[:;]/.test(rest) || /:/.test(t.slice(0, 48)) || /^\s*(?:\*|[a-z]|[A-Z][a-z]?\d*\b)/.test(rest); };
+async function pvAnalyze(n) {
+  if (PV.boxes[n]) return PV.boxes[n];
+  const page = await PV.doc.getPage(n), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent(), items = [];
+  for (const i of tc.items) {
+    if (!i.str || !i.str.trim()) continue;
+    const t = pdfjsLib.Util.transform(vp.transform, i.transform), h = Math.hypot(t[2], t[3]) || 10;
+    items.push({ s: i.str, x0: t[4] / vp.width, x1: Math.min(1.2, (t[4] + i.width) / vp.width), yb: t[5] / vp.height, h: h / vp.height });
+  }
+  if (items.length < 8) return PV.boxes[n] = { steps: [] };
+  let cols = [items];
+  const split = pvColumnSplit(items) ?? pvGapSplit(items);
+  if (split) { const L = items.filter(i => i.x0 < split), R = items.filter(i => i.x0 >= split); if (L.length >= 6 && R.length >= 6) cols = [L, R]; }
+  const re = rowRegex(), cv = $('#pv-canvas');
+  const colLines = cols.map(ci => {
+    ci.sort((a, b) => a.yb - b.yb || a.x0 - b.x0);
+    const lines = [];
+    for (const it of ci) { const L = lines[lines.length - 1]; if (L && Math.abs(it.yb - L.yb) < Math.max(it.h, L.h) * .5) L.items.push(it); else lines.push({ yb: it.yb, items: [it] }); }
+    return lines.map(L => { L.items.sort((a, b) => a.x0 - b.x0); const h = Math.max(...L.items.map(i => i.h)), yb = L.items.reduce((s, i) => s + i.yb, 0) / L.items.length;
+      return { text: L.items.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim(), x0: Math.min(...L.items.map(i => i.x0)), x1: Math.min(1, Math.max(...L.items.map(i => i.x1))), y0: yb - h * .85, y1: yb + h * .28, h }; });
+  });
+  // coloured lines (notes, headings) are skipped, unless nearly everything is coloured
+  let skipColor = PV.pat.skipColor !== false && PV.doc && cv && cv.width > 0;
+  if (skipColor) {
+    const all = colLines.flat(); all.forEach(l => { l.colored = lineColored(cv, l); });
+    if (all.filter(l => l.colored).length > all.length * .6) { all.forEach(l => { l.colored = false; }); skipColor = false; }
+  }
+  const rowish = colLines.flat().filter(l => !l.colored && re.test(l.text)).length >= 2;
+  const steps = [];
+  colLines.forEach(lines => {
+    let cur = null;
+    lines.forEach((l, i) => {
+      if (l.colored) { cur = null; return; }
+      // chart labels printed beside a chart ("Row 3", "Row 2 (RS)", "repeat 7 (-) - (8) times") are not instructions
+      if (chartLabel(l.text)) { cur = null; return; }
+      const prev = lines[i - 1], gap = prev ? l.y0 - prev.y1 : 0, close = cur && gap < l.h * .6, start = re.test(l.text) && realRow(l.text);
+      const extend = () => { cur.x0 = Math.min(cur.x0, l.x0); cur.x1 = Math.max(cur.x1, l.x1); cur.y1 = l.y1; cur.text += ' ' + l.text; };
+      const begin = () => { cur = { x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1, text: l.text }; steps.push(cur); };
+      if (rowish) { if (start) begin(); else if (close) extend(); else if (REPROWS.test(l.text)) begin(); else cur = null; }
+      else if (close) extend(); else begin();
+    });
+  });
+  steps.forEach(st => { // row number(s) this box starts with, and whether it is only an instruction ("Rows 3-10: Rep rows 1 and 2...")
+    const m = st.text.match(/^\s*(?:set-?up\s+)?(?:short\s+)?(?:rows?|rnds?|rounds?)\s*(\d+)(?:\s*(?:to|and|[^\d\sA-Za-z:(]{1,3})\s*(\d+))?/i);
+    st.label = m ? +m[1] : null; st.label2 = m && m[2] ? +m[2] : null;
+    st.pure = REPROWS.test(st.text) || /^[^:]{0,30}:\s*rep(?:eat)?\s+(?:rows?|rnds?|rounds?)\b/i.test(st.text);
+  });
+  return PV.boxes[n] = { steps, rowish, columns: cols.length, skipColor };
+}
+const pvSteps = () => { const b = PV.boxes[PV.n], free = PV.pat.free && PV.pat.free[PV.n]; return PV.pat.snap !== false && !free && b && b.steps.length ? b.steps : null; };
+function nearestStep(steps, cx, cy) {
+  let bi = 0, bd = 1e9;
+  steps.forEach((s, i) => { const dx = Math.max(0, s.x0 - cx, cx - s.x1), dy = Math.max(0, s.y0 - cy, cy - s.y1), d = Math.hypot(dx * .7, dy); if (d < bd) { bd = d; bi = i; } });
+  return bi;
+}
+
+// ---------- drawing ----------
+async function pvRender() {
+  if (!PV || !PV.p) return;
+  const tok = ++PV.token, pat = PV.pat, cv = $('#pv-canvas'), box = $('#pv-scroll'); if (!cv || !box) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), cssW = Math.round((box.clientWidth - 2) * pat.zoom);
+  let cssH;
+  if (PV.doc) {
+    const page = await PV.doc.getPage(PV.n); if (tok !== PV.token) return;
+    const v1 = page.getViewport({ scale: 1 }), sc = cssW / v1.width, vp = page.getViewport({ scale: sc * dpr });
+    const off = document.createElement('canvas'); off.width = vp.width; off.height = vp.height;
+    await page.render({ canvasContext: off.getContext('2d'), viewport: vp }).promise; if (tok !== PV.token) return;
+    cv.width = off.width; cv.height = off.height; cv.getContext('2d').drawImage(off, 0, 0); cssH = vp.height / dpr;
+    await pvAnalyze(PV.n); if (tok !== PV.token) return;
+  } else {
+    cssH = cssW * PV.img.height / PV.img.width; cv.width = cssW * dpr; cv.height = cssH * dpr; cv.getContext('2d').drawImage(PV.img, 0, 0, cv.width, cv.height);
+  }
+  cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px'; $('#pv-wrap').style.width = cssW + 'px';
+  const steps = pvSteps();
+  if (PV.want !== null) { if (steps) { pvMark().ix = PV.want === 'last' ? steps.length - 1 : 0; save(); } PV.want = null; }
+  pvToggles(); pvLabel(); pvBand(); pvVisible();
+}
+const pvMark = () => (PV.pat.marks[PV.n] = PV.pat.marks[PV.n] || { y: 0.08, h: 0.035 });
+function pvBand() {
+  const b = $('#pv-band'), cv = $('#pv-canvas'); if (!b || !cv) return;
+  pvCheckLoop();
+  const W = cv.clientWidth, H = cv.clientHeight, m = pvMark(), steps = pvSteps();
+  const free = $('#pv-free'), hint = $('#pv-hint');
+  if (free) free.style.display = steps ? 'none' : '';
+  if (steps) {
+    if (m.ix == null || m.ix >= steps.length) m.ix = 0;
+    const s = steps[m.ix]; m.y = s.y0; m.h = s.y1 - s.y0;
+    b.style.left = Math.max(0, s.x0 * W - 6) + 'px'; b.style.width = Math.min(W, (s.x1 - s.x0) * W + 12) + 'px';
+    b.style.top = (s.y0 * H - 2) + 'px'; b.style.height = ((s.y1 - s.y0) * H + 4) + 'px'; b.classList.add('snap');
+    if (hint) hint.textContent = `Row ${m.ix + 1} of ${steps.length} on this page${PV.boxes[PV.n].columns > 1 ? ' · 2 columns' : ''}. Tap a row to jump to it.`;
+  } else {
+    b.style.left = '0px'; b.style.width = '100%'; b.classList.remove('snap');
+    b.style.top = m.y * H + 'px'; b.style.height = Math.max(14, m.h * H) + 'px';
+    if (hint) hint.textContent = PV.pat.free && PV.pat.free[PV.n] ? 'Chart mode: drag the band over one chart row and size it with the handle (or Thinner / Thicker). Row done and ▲ ▼ then step one band at a time.' : PV.doc && PV.pat.snap !== false ? 'No rows detected on this page (scanned, or different wording) — drag the band, or add your row words in Settings.' : 'Drag the band, or tap the page to move it. Drag the handle to change thickness.';
+  }
+  b.classList.toggle('dim', !!PV.pat.focus);
+  pvRepUi();
+  const ov = $('#pv-rows'); if (ov) ov.innerHTML = PV.pat.showRows && steps ? steps.map((q, i) => `<i style="left:${q.x0 * W - 4}px;top:${q.y0 * H - 1}px;width:${(q.x1 - q.x0) * W + 8}px;height:${(q.y1 - q.y0) * H + 2}px"><b>${i + 1}</b></i>`).join('') : '';
+}
+function pvToggles() {
+  const f = $('#pv-focus'), a = $('#pv-auto'); if (!f) return;
+  f.textContent = 'Focus'; f.classList.toggle('dark', !!PV.pat.focus); f.setAttribute('aria-pressed', !!PV.pat.focus);
+  a.textContent = 'Auto'; a.classList.toggle('dark', !!PV.pat.auto); a.setAttribute('aria-pressed', !!PV.pat.auto);
+  const c = $('#pv-chart'); if (c) { const on = !!(PV.pat.free && PV.pat.free[PV.n]); c.textContent = 'Chart'; c.classList.toggle('dark', on); c.setAttribute('aria-pressed', on); }
+  const k = $('#pv-key'); if (k) k.style.display = PV.doc || PV.pat.type === 'pdf' ? (PV.pat.key ? '' : 'none') : 'none';
+}
+function pvVisible() {
+  const b = $('#pv-band'), box = $('#pv-scroll'); if (!b || !box) return;
+  const top = b.offsetTop, bot = top + b.offsetHeight;
+  if (bot > box.scrollTop + box.clientHeight - 24 || top < box.scrollTop + 8) box.scrollTop = Math.max(0, top - box.clientHeight * .3);
+}
+function pvGoPage(n, want) {
+  const [a, b] = pvRange(); if (n < a || n > b) return false;
+  PV.n = n; PV.pat.page = n; PV.want = want; save(); pvRender(); if (want === 0) $('#pv-scroll').scrollTop = 0; return true;
+}
+// ---------- repeats: "Rep rows 1-4 another 4 times" ----------
+function parseRepeats(text, sizeIdx) {
+  const out = [], re = /rep(?:eat)?\.?\s+(?:short\s+)?(?:rows?|rnds?|rounds?)\s+(\d+)\s*(?:to|through|and|&|[^\d\sA-Za-z]{1,3})\s*(\d+)([^.;]*?)\btimes?\b/gi; let m;
+  while ((m = re.exec(text))) {
+    const nums = (m[3].match(/\d+/g) || []).map(Number); let n = nums[sizeIdx] ?? nums[0];
+    if (n === undefined) n = /\btwice\b/i.test(m[3]) ? 2 : /\bonce\b/i.test(m[3]) ? 1 : 1;
+    out.push({ a: +m[1], b: +m[2], n });
+  }
+  return out;
+}
+// Does finishing the row at `ix` trigger a repeat? Returns the list of repeat blocks (with step positions) and where to go after.
+function pvRepeatFor(steps, ix) {
+  const cur = steps[ix]; if (!cur || cur.pure || !cur.label) return null;
+  let text = cur.text, exitIx = ix + 1; const nx = steps[ix + 1];
+  if (nx && nx.pure) { text += ' ' + nx.text; exitIx = ix + 2; }
+  const ins = parseRepeats(text, PV.pat.sizeIdx ?? PV.p.sizeIdx ?? 0).filter(r => r.n > 0); if (!ins.length || ins[0].b !== (cur.label2 || cur.label)) return null;
+  const find = lab => { for (let i = ix; i >= 0; i--) if (!steps[i].pure && (steps[i].label === lab || (steps[i].label <= lab && steps[i].label2 >= lab))) return i; return -1; };
+  const blocks = []; for (const r of ins) { const ixA = find(r.a), ixB = find(r.b); if (ixA < 0 || ixB < 0 || ixA > ixB) break; blocks.push({ ...r, ixA, ixB }); }
+  return blocks.length ? { blocks, exitIx } : null;
+}
+function pvLoopFrom(steps, blk, rest, exitIx, first) {
+  return { page: PV.n, a: blk.ixA, b: blk.ixB, left: first ? blk.n - 1 : blk.n - 1, total: first ? blk.n + 1 : blk.n, pass: first ? 2 : 1, exitIx, queue: rest };
+}
+function pvCheckLoop() {
+  const L = PV.pat.loop; if (!L) return;
+  const i = pvMark().ix; if (L.page !== PV.n || i == null || i < L.a || i > L.b || !pvSteps()) PV.pat.loop = null;
+}
+function pvAdvance() {
+  const steps = pvSteps(), pat = PV.pat; if (!steps) return pvNudge(1);
+  const m = pvMark(), goto = i => { m.ix = clamp(i, 0, steps.length - 1); pvBand(); save(); pvVisible(); };
+  let L = pat.loop; if (L && L.page !== PV.n) L = pat.loop = null;
+  if (L) {
+    if (m.ix === L.b) {
+      if (L.left > 0) { L.left--; L.pass++; return goto(L.a); }
+      if (L.queue.length) { const [q, ...rest] = L.queue; pat.loop = pvLoopFrom(steps, q, rest, L.exitIx, false); return goto(pat.loop.a); }
+      const ex = L.exitIx; pat.loop = null; if (ex >= steps.length) { m.ix = steps.length - 1; return pvNudge(1); } return goto(ex);
+    }
+    return goto(m.ix + 1);
+  }
+  const r = pvRepeatFor(steps, m.ix);
+  if (r) { const [b0, ...rest] = r.blocks; pat.loop = pvLoopFrom(steps, b0, rest, r.exitIx, true); return goto(b0.ixA); }
+  pvNudge(1);
+}
+function pvRepUi() {
+  const box = $('#pv-rep'); if (!box) return; const pat = PV.pat, L = pat.loop, steps = pvSteps();
+  if (L && steps && steps[L.a]) {
+    box.innerHTML = `<div class="rep"><div><b>Repeating rows ${steps[L.a].label}–${steps[L.b].label}</b><div class="meta">Pass ${L.pass} of ${L.total}${L.queue.length ? ' · then another repeat' : ''}</div></div>
+      <div style="display:flex;gap:6px;align-items:center"><button class="btn sm" data-pv="repless" aria-label="One fewer pass">−</button><button class="btn sm" data-pv="repmore" aria-label="One more pass">+</button><button class="btn sm" data-pv="repstop">Done repeating</button></div></div>`; return;
+  }
+  const r = steps && pvRepeatFor(steps, pvMark().ix);
+  box.innerHTML = r ? `<div class="rep soft">Rows ${r.blocks[0].a}–${r.blocks[0].b} repeat another ${r.blocks[0].n} times${r.blocks.length > 1 ? ', then more' : ''}. Finish row ${r.blocks[0].b} with “Row done” and it goes back to row ${r.blocks[0].a}.</div>` : '';
+}
+function pvBack() {
+  // undo the last "Row done": drop the logged tap (if a timer is running) and step the marker back, including back through a repeat pass
+  const a = S.active && S.active.pid === PV.p.id ? S.active : null, steps = pvSteps(), pat = PV.pat;
+  if (a && a.taps.length) a.taps.pop();
+  const m = pvMark(), L = pat.loop;
+  if (steps && L && L.page === PV.n && m.ix === L.a && L.pass > 1) { L.pass--; L.left++; m.ix = L.b; pvBand(); save(); pvVisible(); }
+  else pvNudge(-1);
+  if (navigator.vibrate) navigator.vibrate([8, 40, 8]);
+  save(); pvBar();
+}
+function pvEdge(msg) { const h = $('#pv-hint'); if (h) h.textContent = msg; }
+function pvNudge(dir) {
+  const steps = pvSteps(), m = pvMark();
+  if (steps) {
+    const i = m.ix + dir;
+    if (i >= steps.length) return pvGoPage(PV.n + 1, 0) || pvEdge('That was the last row on this section\'s pages.');
+    if (i < 0) return pvGoPage(PV.n - 1, 'last') || pvEdge('This is the first row on this section\'s pages.');
+    m.ix = i; pvBand(); save(); pvVisible(); return;
+  }
+  if (dir > 0 && m.y >= 1 - m.h - .004 && PV.n < PV.pat.pages) { const nx = PV.n + 1; if (pvGoPage(nx, null)) { const t = PV.pat.marks[nx] = PV.pat.marks[nx] || { y: .05, h: m.h }; t.y = .05; t.h = m.h; pvBand(); save(); return; } }
+  m.y = clamp(m.y + dir * m.h, 0, 1 - m.h); pvBand(); save(); pvVisible();
+}
+function pvBar() {
+  const bar = $('#pv-bar'); if (!bar || !PV) return; const p = PV.p;
+  const a = S.active && S.active.pid === p.id ? S.active : null, other = S.active && !a;
+  const st = stats(p), sid = selectedSection(p), per = st.per.find(x => x.s.id === sid);
+  bar.innerHTML = `<div style="min-width:0"><b>${per ? esc(per.s.name) : ''}</b><div class="meta">${per ? 'Row ' + (per.rows + (a ? a.taps.length : 0) + 1) + (per.s.target ? ' of ' + per.s.target : '') : ''}${a ? ' · <span data-timer>' + fmtClock(elapsed(a)) + '</span>' : ''}</div>
+      <button class="btn sm" style="margin-top:6px" data-pv="back" aria-label="Go back a row and undo the last Row done">↶ Back a row</button></div>
+    <div style="display:flex;gap:8px"><button class="btn" data-pv="up" aria-label="Previous row">▲</button><button class="btn" data-pv="down" aria-label="Next row">▼</button>
+    ${a ? '' : `<button class="btn" data-pv="timer" ${other ? 'disabled' : ''}>Timer</button>`}<button class="btn dark" data-pv="tap">Row done</button></div>
+    ${a ? `<div class="barsess"><span class="meta">${a.resumedAt ? 'Timer running' : 'Timer paused'}</span><button class="btn sm" data-pv="pause">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn sm" data-pv="finish">Finish session</button></div>` : ''}`;
+}
+
+// ---------- settings dialog ----------
+function pvSettings() {
+  const { p, pat } = PV;
+  const rows = p.sections.map(s => { const r = pat.sp[s.id] || []; return `<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;align-items:end"><div style="padding-bottom:14px;font-weight:500">${esc(s.name)}</div>
+    <label class="field"><span>From page</span><input type="number" min="1" id="sp-a-${s.id}" value="${r[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" id="sp-b-${s.id}" value="${r[1] || ''}"></label></div>`; }).join('');
+  openDialog(`<h2>Pattern settings</h2>
+    <div class="label" style="margin-bottom:8px">Which pages cover each section? (${pat.pages} page${pat.pages === 1 ? '' : 's'})</div>${rows}
+    <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;align-items:end"><div style="padding-bottom:14px;font-weight:500">Key / abbreviations</div>
+    <label class="field"><span>From page</span><input type="number" min="1" id="k-a" value="${(pat.key || [])[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" id="k-b" value="${(pat.key || [])[1] || ''}"></label></div>
+    ${pat.type === 'pdf' ? `<button class="btn sm" style="margin:-4px 0 14px" data-pv="keycur">Use the page I'm on (p. ${PV.n})</button>` : ''}
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0 14px"><input type="checkbox" id="s-sec" ${pat.secOnly !== false ? 'checked' : ''}> Only show the current section's pages</label>
+    <hr style="border:0;border-top:1px solid var(--line);margin:6px 0 14px">
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-snap" ${pat.snap !== false ? 'checked' : ''}> Snap the marker to detected rows (PDFs with text)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-color" ${pat.skipColor !== false ? 'checked' : ''}> Skip coloured text (notes and headings)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-show" ${pat.showRows ? 'checked' : ''}> Outline the rows it found, so you can check them</label>
+    <label class="field"><span>Which size are you knitting? (position in the pattern's size list: 1 = first, 2 = second…). Used for repeat counts like "another 4 (4, 5, 5, 6) times".</span><input type="number" min="1" id="s-size" value="${(pat.sizeIdx ?? PV.p.sizeIdx ?? 0) + 1}"></label>
+    <label class="field"><span>A row starts with these words (comma-separated)</span><input id="s-key" value="${esc(pat.rowKey || DEFAULT_KEYS)}"></label>
+    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-pv="savesettings">Save</button></div>`);
+}
+function pvSaveSettings() {
+  const { p, pat } = PV;
+  p.sections.forEach(s => { const a = parseInt($('#sp-a-' + s.id).value), b = parseInt($('#sp-b-' + s.id).value); if (a) pat.sp[s.id] = [a, b || a]; else delete pat.sp[s.id]; });
+  const ka = parseInt($('#k-a').value), kb = parseInt($('#k-b').value); if (ka && pat.type === 'pdf') pat.key = [Math.min(ka, pat.pages), clamp(kb || ka, Math.min(ka, pat.pages), pat.pages)]; else delete pat.key;
+  pat.secOnly = $('#s-sec').checked; pat.snap = $('#s-snap').checked; pat.skipColor = $('#s-color').checked; pat.sizeIdx = Math.max(0, (parseInt($('#s-size').value) || 1) - 1); pat.loop = null; pat.showRows = $('#s-show').checked;
+  const k = $('#s-key').value.trim(); pat.rowKey = k && k !== DEFAULT_KEYS ? k : '';
+  PV.boxes = {}; closeDialog(); save(); pvToggles();
+  const [a, b] = pvRange(); if (PV.n < a || PV.n > b) { PV.n = a; pat.page = a; }
+  pvRender();
+}
+
+// ---------- key / abbreviations page, shown over the pattern without losing your place ----------
+async function pvKey() {
+  const pat = PV.pat; if (!PV.doc || !pat.key) return;
+  const [a, b] = pat.key, d = $('#dlg');
+  d.style.width = 'min(900px, calc(100vw - 16px))'; d.addEventListener('close', () => { d.style.width = ''; }, { once: true });
+  openDialog(`<div class="head-row"><h2 style="margin:0">Key</h2><div style="display:flex;gap:6px"><button class="btn sm" data-pv="keyzoom">Zoom</button><button class="btn sm dark" data-act="close">Close</button></div></div>
+    <div id="key-box" class="keybox"><div class="label" id="key-load">Loading…</div></div>`);
+  const box = $('#key-box'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (let n = a; n <= b; n++) {
+    const page = await PV.doc.getPage(n), w = Math.max(320, box.clientWidth - 4), v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: w / v1.width * dpr * 1.6 });
+    const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; cv.style.width = '100%';
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    const l = $('#key-load'); if (l) l.remove(); box.appendChild(cv);
+  }
+}
+
+function pvAction(k, el) {
+  if (!PV) return; const pat = PV.pat;
+  const go = {
+    pages: () => vpgOpen(),
+    prev: () => pvGoPage(PV.n - 1, 0),
+    next: () => pvGoPage(PV.n + 1, 0),
+    zin: () => { pat.zoom = clamp(+(pat.zoom + .25).toFixed(2), 1, 3); save(); pvRender(); },
+    zout: () => { pat.zoom = clamp(+(pat.zoom - .25).toFixed(2), 1, 3); save(); pvRender(); },
+    hin: () => { const m = pvMark(); m.h = clamp(m.h * 1.3, .01, .3); pvBand(); save(); },
+    hout: () => { const m = pvMark(); m.h = clamp(m.h / 1.3, .01, .3); pvBand(); save(); },
+    focus: () => { pat.focus = !pat.focus; pvToggles(); pvBand(); save(); },
+    auto: () => { pat.auto = !pat.auto; pvToggles(); save(); },
+    chartmode: () => { // follow a printed chart: free marker on this page, sized by Thinner / Thicker or the grip
+      pat.free = pat.free || {}; const was = pvSteps(), m = pvMark();
+      if (!pat.free[PV.n] && was && was[m.ix]) { const st = was[m.ix]; m.y = clamp(st.y0, 0, .95); m.h = clamp(st.y1 - st.y0, .01, .3); }
+      pat.free[PV.n] = !pat.free[PV.n]; pat.loop = null; save(); pvToggles(); pvLabel(); pvBand(); pvVisible();
+    },
+    up: () => pvNudge(-1), down: () => pvNudge(1), back: pvBack,
+    repless: () => { const L = pat.loop; if (L && L.left > 0) { L.left--; L.total--; save(); pvRepUi(); } },
+    repmore: () => { const L = pat.loop; if (L) { L.left++; L.total++; save(); pvRepUi(); } },
+    repstop: () => { const L = pat.loop, steps = pvSteps(); if (!L || !steps) return; pat.loop = null; pvMark().ix = clamp(L.exitIx, 0, steps.length - 1); pvBand(); save(); pvVisible(); },
+    timer: () => { startSession(PV.p.id, selectedSection(PV.p)); pvBar(); },
+    settings: pvSettings, savesettings: pvSaveSettings, key: pvKey, finish: finishDialog,
+    pause: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); pvBar(); },
+    keycur: () => { $('#k-a').value = PV.n; $('#k-b').value = PV.n; },
+    keyzoom: () => { const b = $('#key-box'); b.classList.toggle('zoomed'); },
+    sec: () => {
+      const p = PV.p, id = el.dataset.id;
+      if (S.active && S.active.pid === p.id && S.active.sid !== id) { saveActive(); startSession(p.id, id); }
+      sel[p.id] = id; pvSections(); pvBar();
+      const [a, b] = pvRange(); if (PV.n < a || PV.n > b) pvGoPage(a, 0); else pvLabel();
+    },
+    tap: () => {
+      const p = PV.p; // always moves the marker on; also logs the row when a timer is running
+      if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); S.active.taps.push(elapsed(S.active)); save(); }
+      if (navigator.vibrate) navigator.vibrate(12);
+      if (pat.auto) pvAdvance();
+      pvBar();
+    }
+  };
+  if (go[k]) go[k]();
+}
+
+function pvBind() {
+  const wrap = $('#pv-wrap'), band = $('#pv-band'), grip = $('#pv-grip'); if (!wrap) return;
+  const H = () => $('#pv-canvas').clientHeight, Wd = () => $('#pv-canvas').clientWidth;
+  let mode = null, off = 0;
+  band.addEventListener('pointerdown', e => { mode = e.target === grip ? 'size' : 'move'; off = e.clientY - band.getBoundingClientRect().top; band.setPointerCapture(e.pointerId); e.preventDefault(); });
+  band.addEventListener('pointermove', e => {
+    if (!mode) return; const r = wrap.getBoundingClientRect(), steps = pvSteps();
+    if (steps) { if (mode === 'move') band.style.top = clamp(e.clientY - r.top - off, 0, H() - 10) + 'px'; return; }
+    const m = pvMark();
+    if (mode === 'move') m.y = clamp((e.clientY - r.top - off) / H(), 0, 1 - m.h); else m.h = clamp((e.clientY - r.top) / H() - m.y, .01, .3);
+    pvBand();
+  });
+  const end = e => {
+    if (!mode) return; const was = mode; mode = null; const steps = pvSteps();
+    if (steps && was === 'move') { const r = wrap.getBoundingClientRect(); pvMark().ix = nearestStep(steps, (e.clientX - r.left) / Wd(), (parseFloat(band.style.top) + band.offsetHeight / 2) / H()); pvBand(); }
+    save();
+  };
+  band.addEventListener('pointerup', end); band.addEventListener('pointercancel', end);
+  wrap.addEventListener('click', e => {
+    if (e.target === band || e.target === grip) return;
+    const r = wrap.getBoundingClientRect(), cx = (e.clientX - r.left) / Wd(), cy = (e.clientY - r.top) / H(), steps = pvSteps(), m = pvMark();
+    if (steps) m.ix = nearestStep(steps, cx, cy); else m.y = clamp(cy - m.h / 2, 0, 1 - m.h);
+    pvBand(); save();
+  });
+}
+let pvResize; window.addEventListener('resize', () => { clearTimeout(pvResize); pvResize = setTimeout(() => { if (location.hash.startsWith('#/pattern/') && PV && (PV.doc || PV.img)) pvRender(); }, 250); });

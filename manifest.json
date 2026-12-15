@@ -1,0 +1,11 @@
+{
+  "name": "Knitting Buddy",
+  "short_name": "Knit Buddy",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8f4ec",
+  "theme_color": "#f8f4ec",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

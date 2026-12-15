@@ -1,0 +1,191 @@
+// ---------- session logic ----------
+const elapsed = a => a.acc + (a.resumedAt ? (Date.now() - a.resumedAt) / 1000 : 0);
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+function startSession(pid, sid) {
+  S.active = { pid, sid, start: Date.now(), acc: 0, resumedAt: Date.now(), taps: [] };
+  bumpStatus(getProject(pid));
+  save(); keepAwake(true);
+}
+function selectedSection(p) {
+  if (S.active && S.active.pid === p.id) return S.active.sid;
+  const st = stats(p);
+  const want = sel[p.id];
+  if (want && p.sections.find(s => s.id === want)) return want;
+  const next = st.per.find(x => x.s.target && x.left > 0) || st.per[0];
+  return next ? next.s.id : null;
+}
+const sel = {};
+function finishDialog() {
+  const a = S.active; if (!a) return;
+  const p = getProject(a.pid), s = p.sections.find(x => x.id === a.sid);
+  const sec = Math.round(elapsed(a));
+  openDialog(`<h2>Finish session</h2>
+    <p class="label" style="margin-bottom:14px">${esc(s ? s.name : 'Section')} · ${fmtDur(sec)}</p>
+    <label class="field"><span>Rows knitted</span><input id="f-rows" type="number" min="0" value="${a.taps.length}"></label>
+    <div class="btns"><button class="btn" data-act="close">Keep going</button><button class="btn dark" data-act="finish-save">Save session</button></div>
+    <button class="btn danger sm" style="margin-top:10px;width:100%" data-act="discard-session">Discard</button>`);
+}
+function saveActive(rowsOverride) {
+  const a = S.active; if (!a) return;
+  const p = getProject(a.pid); const sec = Math.round(elapsed(a));
+  const rows = rowsOverride ?? a.taps.length;
+  if (sec > 0 || rows > 0) {
+    const rt = a.taps.map((t, i) => Math.round(t - (a.taps[i - 1] || 0)));
+    p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec, rows, src: a.taps.length ? 'taps' : 'timer', rt });
+  }
+  S.active = null; save(); keepAwake(false);
+}
+
+// ---------- dialogs ----------
+// Keep the dialog inside the part of the screen the on-screen keyboard leaves free, and let it (not the page behind) scroll.
+function fitDialog() {
+  const d = $('#dlg'), vv = window.visualViewport; if (!d || !d.open || !vv) return;
+  d.style.setProperty('--vvh', vv.height + 'px'); d.style.setProperty('--vvt', (vv.offsetTop + 10) + 'px');
+  d.classList.toggle('kb', window.innerHeight - vv.height > 80);
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', fitDialog); visualViewport.addEventListener('scroll', fitDialog); }
+document.addEventListener('focusin', e => {
+  const d = $('#dlg'); if (!d || !d.open || !d.contains(e.target) || !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  [150, 450].forEach(ms => setTimeout(() => { fitDialog(); e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, ms));
+});
+function openDialog(html) { const d = $('#dlg'); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; fitDialog(); }
+const closeDialog = () => { const d = $('#dlg'); if (d.open) d.close(); d.classList.remove('kb'); };
+
+function projectDialog(p) {
+  const tpl = Object.keys(TEMPLATES).map(k => `<option>${k}</option>`).join('');
+  openDialog(`<h2>${p ? 'Edit project' : 'New project'}</h2>
+    <label class="field"><span>Name</span><input id="p-name" value="${esc(p ? p.name : '')}" placeholder="e.g. Autumn Raglan"></label>
+    ${p ? '' : `<label class="field"><span>Start from</span><select id="p-tpl">${tpl}</select></label>`}
+    <label class="field"><span>Sections — one per line: name, target rows, stitches per row (optional)</span>
+      <textarea id="p-secs">${esc(p ? sectionsText(p.sections) : TEMPLATES['Top-down raglan'])}</textarea></label>
+    <label class="field"><span>Your own time guess, in hours (optional, for the share card)</span><input id="p-est" type="number" min="0" step="0.5" value="${p && p.estHours ? p.estHours : ''}"></label>
+    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="save-project" data-id="${p ? p.id : ''}">Save</button></div>
+    ${p ? `<button class="btn danger sm" style="margin-top:10px;width:100%" data-act="delete-project" data-id="${p.id}">Delete project</button>` : ''}`);
+  const t = $('#p-tpl'); if (t) t.onchange = () => { $('#p-secs').value = TEMPLATES[t.value]; };
+}
+// "I'm already N rows in": adds an untimed starting-point entry so rows count but pace, days knit and streaks don't
+function rowsDone(p, sid) { return p.logs.filter(l => l.sid === sid).reduce((a, l) => a + l.rows, 0); }
+function setRowsDone(p, sid, n) {
+  const delta = Math.round(n) - rowsDone(p, sid); if (!delta) return 0;
+  const first = p.logs.length ? Math.min(...p.logs.map(l => l.start)) : Date.now();
+  p.logs.push({ id: uid(), sid, start: Math.min(first, Date.now()) - 1000, sec: 0, rows: delta, src: 'set' }); return delta;
+}
+function setRowDialog(p) {
+  const sid = selectedSection(p), opts = p.sections.map(s => `<option value="${s.id}" ${s.id === sid ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  openDialog(`<h2>Set current row</h2>
+    <p class="label" style="margin-bottom:12px">Already part-way through? Say how many rows you've finished. It counts toward progress but not your timing or knitting days.</p>
+    <label class="field"><span>Section</span><select id="sr-sid">${opts}</select></label>
+    <label class="field"><span>Rows finished</span><input id="sr-n" type="number" min="0" inputmode="numeric" value="${rowsDone(p, sid)}"></label>
+    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="save-setrow" data-pid="${p.id}">Save</button></div>`);
+}
+function logDialog(p, logId) {
+  const l = logId ? p.logs.find(x => x.id === logId) : null;
+  const dt = new Date(l ? l.start : Date.now()); dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
+  const opts = p.sections.map(s => `<option value="${s.id}" ${l && l.sid === s.id || (!l && s.id === selectedSection(p)) ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  openDialog(`<h2>${l ? 'Edit entry' : 'Add manual entry'}</h2>
+    <label class="field"><span>Section</span><select id="l-sid">${opts}</select></label>
+    <label class="field"><span>When</span><input id="l-when" type="datetime-local" value="${dt.toISOString().slice(0, 16)}"></label>
+    <div class="two"><label class="field"><span>Minutes</span><input id="l-min" type="number" min="0" step="1" value="${l ? Math.round(l.sec / 60) : ''}"></label>
+    <label class="field"><span>Rows</span><input id="l-rows" type="number" min="0" value="${l ? l.rows : ''}"></label></div>
+    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="save-log" data-pid="${p.id}" data-id="${l ? l.id : ''}">Save</button></div>
+    ${l ? `<button class="btn danger sm" style="margin-top:10px;width:100%" data-act="delete-log" data-pid="${p.id}" data-id="${l.id}">Delete entry</button>` : ''}`);
+}
+
+// ---------- views ----------
+const todayStr = () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+
+function homeView() {
+  const liveP = S.projects.filter(p => !['finished', 'frogged'].includes(projStatus(p))); // totals count active projects only
+  const tot = liveP.reduce((a, p) => { const s = stats(p); a.t += s.totalSec; a.r += s.totalRows; return a; }, { t: 0, r: 0 });
+  const activeBanner = S.active ? (() => { const p = getProject(S.active.pid); return p ? `<div class="banner"><span>Session running · ${esc(p.name)}</span><a class="btn sm" href="#/p/${p.id}">Open</a></div>` : ''; })() : '';
+  const card = p => {
+    const s = stats(p), cur = s.per.find(x => x.s.target && x.left > 0);
+    return `<a class="card" href="#/p/${p.id}" style="display:block">
+      <div class="head-row"><div><h2>${esc(p.name)}</h2><div class="sub">${cur ? esc(cur.s.name) + ' · ' : ''}${Math.round(s.pct * 100)}% of rows</div></div>${statusPill(p)}</div>
+      <div class="trip"><div><b>${fmtDur(s.totalSec)}</b><span>Time</span></div><div><b>${fmtNum(s.totalRows)}</b><span>Rows</span></div><div><b>${s.avg ? fmtDur(s.avg) : '–'}</b><span>Avg row</span></div></div>
+      <div class="bar"><i style="width:${s.pct * 100}%"></i></div></a>`;
+  };
+  const archRow = p => { const s = stats(p); return `<a class="arc" href="#/p/${p.id}"><div><b>${esc(p.name)}</b><span class="label">${fmtDur(s.totalSec)} · ${fmtNum(s.totalRows)} rows</span></div>${statusPill(p)}</a>`; };
+  const sorted = [...S.projects].sort((a, b) => statusRank(a) - statusRank(b));
+  const isArch = p => ['finished', 'frogged'].includes(projStatus(p));
+  const live = sorted.filter(p => !isArch(p)), arch = sorted.filter(isArch);
+  const cards = live.map(card).join('') || (arch.length ? '<div class="card empty" style="padding:22px">Nothing in progress right now.</div>' : '');
+  const archive = arch.length ? `<button class="arch-head" data-act="toggle-archive" aria-expanded="${!!S.archiveOpen}"><span>Archive · ${arch.length}</span><span class="chev ${S.archiveOpen ? 'open' : ''}">›</span></button>${S.archiveOpen ? `<div class="card arch-list">${arch.map(archRow).join('')}</div>` : ''}` : '';
+  return `<header class="hd"><h1>Knitting</h1><span class="date">${todayStr()}</span></header>${activeBanner}
+    ${S.projects.length ? `<div class="card"><div class="trip"><div><b>${fmtDur(tot.t)}</b><span>Time</span></div><div><b>${fmtNum(tot.r)}</b><span>Rows</span></div><div><b>${liveP.length}</b><span>Active</span></div></div></div>
+    <div class="eyebrow">Projects</div>${cards}${archive}` : `<div class="card empty"><h2>No projects yet</h2><p>Start one, or load a sample to see what the stats look like.</p></div>`}
+    <div class="btns"><button class="btn dark" data-act="new-project">New project</button><button class="btn" data-act="sample">Load sample</button></div>
+    <div class="eyebrow" style="margin-top:22px">Your data</div><div class="card"><div class="label" style="margin-bottom:10px">Projects are stored in this browser only. Save a backup to move them to another device or keep a copy.</div>
+    <div class="btns"><button class="btn" data-bk="export">Back up</button><label class="btn" style="cursor:pointer">Restore<input type="file" accept="application/json,.json" hidden data-bk-import></label></div></div>`;
+}
+
+function projectView(p) {
+  const st = stats(p), a = S.active && S.active.pid === p.id ? S.active : null;
+  const cur = selectedSection(p), curS = p.sections.find(s => s.id === cur);
+  const curPer = st.per.find(x => x.s.id === cur);
+  const other = S.active && !a ? getProject(S.active.pid) : null;
+  const pts = sessionPoints(p);
+  const segs = p.sections.map(s => `<button class="${s.id === cur ? 'on' : ''}" data-act="pick" data-id="${s.id}">${esc(s.name)}</button>`).join('');
+  const rowNow = curPer ? curPer.rows + (a ? a.taps.length : 0) : 0;
+  const projectedStr = st.targetRows ? fmtDur(st.projected) : '–';
+  const leftStr = st.targetRows ? (st.pct >= 1 ? 'Done' : st.missing ? '–' : fmtDur(st.remaining)) : '–';
+  const grid = st.per.map(x => {
+    const v = p.logs.filter(l => l.sid === x.s.id && l.rows > 0 && l.sec > 0).sort((m, n) => m.start - n.start).map(l => l.sec / l.rows);
+    const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
+    return `<div><h3>${esc(x.s.name)}</h3><div class="label">${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
+      ${x.s.target ? `<div class="bar"><i style="width:${x.pct * 100}%"></i></div>` : ''}
+      ${spark(v)}<div class="up">${x.avg ? fmtDur(x.avg) + '/row' : ''}${chg !== null ? ' · ' + (chg >= 0 ? 'Up ' : 'Down ') + Math.abs(chg) + '%' : ''}</div></div>`;
+  }).join('');
+  const logs = [...p.logs].sort((m, n) => n.start - m.start).slice(0, 30).map(l => {
+    const s = p.sections.find(x => x.id === l.sid);
+    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.src === 'manual' ? ' · manual' : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
+  }).join('');
+  const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.round(st.pct * 100)}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
+  return `<a class="back" href="#/">‹ Projects</a>
+    <header class="hd"><h1>${esc(p.name)}</h1></header>
+    <label class="statusrow"><span class="label">Status</span><select class="statusel s-${projStatus(p)}" data-status="${p.id}" aria-label="Project status">${STATUSES.map(s => `<option value="${s[0]}" ${projStatus(p) === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></label>
+    ${other ? `<div class="banner"><span>Session running on ${esc(other.name)}</span><a class="btn sm" href="#/p/${other.id}">Open</a></div>` : ''}
+    <div class="trip top"><div><b>${fmtDur(st.totalSec)}</b><span>Time</span></div><div><b>${fmtNum(st.totalRows)}</b><span>Rows</span></div><div><b>${st.avg ? fmtDur(st.avg) : '–'}</b><span>Avg row</span></div></div>
+
+    <div class="card">
+      <div class="seg">${segs}</div>
+      <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
+      <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
+      ${curS ? partsPanel(p, curS, rowNow) : ''}
+      <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
+      ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
+      : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Add manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
+    </div>
+
+    <div class="card">
+      <div class="head-row"><h2>Pace</h2>${pace}</div>
+      <div class="trip"><div><b>${leftStr}</b><span>Est. left</span></div><div><b>${projectedStr}</b><span>Projected total</span></div><div><b>${Math.round(st.pct * 100)}<small>%</small></b><span>Of rows</span></div></div>
+      ${areaChart(pts, { id: 'pace' + p.id })}
+      <div class="label" style="margin-top:-4px">Seconds per row, by session</div>
+    </div>
+
+    ${patternsCard(p)}
+
+    ${chartsCard(p)}
+
+    ${detailsCard(p)}
+    <div class="eyebrow">Sections</div>
+    <div class="card"><div class="grid2">${grid}</div></div>
+
+    <div class="eyebrow">Sessions</div>
+    <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
+    <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">Sweater unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
+    <button class="btn danger sm" style="width:100%;margin-bottom:28px" data-act="delete-project" data-id="${p.id}">Delete project</button>`;
+}
+
+function updateTimer() {
+  const a = S.active; if (!a) return;
+  const t = $('[data-timer]'); if (t) t.textContent = fmtClock(elapsed(a));
+}
+setInterval(updateTimer, 500);
