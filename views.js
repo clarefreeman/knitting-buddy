@@ -133,7 +133,7 @@ function projectView(p) {
   const curPer = st.per.find(x => x.s.id === cur);
   const other = S.active && !a ? getProject(S.active.pid) : null;
   const pts = sessionPoints(p);
-  const segs = p.sections.map(s => `<button class="${s.id === cur ? 'on' : ''}" data-act="pick" data-id="${s.id}">${esc(s.name)}</button>`).join('');
+  const segs = p.sections.map(s => `<button class="${s.id === cur ? 'on' : ''}" data-act="pick" data-id="${s.id}">${s.finished ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
   const rowNow = curPer ? curPer.rows + (a ? a.taps.length : 0) : 0;
   const hasEst = st.targetRows || st.manual;
   const projectedStr = hasEst ? fmtDur(st.projected) : '–';
@@ -141,7 +141,7 @@ function projectView(p) {
   const grid = st.per.map(x => {
     const v = p.logs.filter(l => l.sid === x.s.id && l.rows > 0 && l.sec > 0).sort((m, n) => m.start - n.start).map(l => l.sec / l.rows);
     const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
-    return `<div><h3>${esc(x.s.name)}</h3><div class="label">${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
+    return `<div><h3>${x.s.finished ? '✓ ' : ''}${esc(x.s.name)}</h3><div class="label">${x.s.finished ? 'Finished · ' : ''}${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
       ${x.s.target ? `<div class="bar"><i style="width:${x.pct * 100}%"></i></div>` : ''}
       ${spark(v)}<div class="up">${x.avg ? fmtDur(x.avg) + '/row' : ''}${chg !== null ? ' · ' + (chg >= 0 ? 'Up ' : 'Down ') + Math.abs(chg) + '%' : ''}</div></div>`;
   }).join('');
@@ -162,6 +162,7 @@ function projectView(p) {
       <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
       ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><small>Edit note</small>` : '+ Add a note for this section'}</button>` : ''}
+      ${curS ? `<button class="btn sm secfin ${curS.finished ? 'is' : ''}" data-act="sec-finish" data-pid="${p.id}" data-id="${curS.id}">${curS.finished ? `✓ ${esc(curS.name)} finished · Reopen` : `Mark ${esc(curS.name)} finished`}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
       <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
       ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
@@ -172,10 +173,12 @@ function projectView(p) {
       <div class="head-row"><h2>Pace</h2>${pace}</div>
       <div class="trip"><div><b>${leftStr}</b><span>Est. left</span></div><div><b>${projectedStr}</b><span>Projected total</span></div><div><b>${Math.round(st.pct * 100)}<small>%</small></b><span>Of rows</span></div></div>
       ${st.skipped.length && projStatus(p) !== 'finished' ? `<div class="label pace-note">Not in this estimate: ${st.skipped.map(esc).join(', ')} (no row count). <button class="linkbtn" data-act="edit-project" data-id="${p.id}">Add a time estimate</button></div>` : ''}
+      ${st.prevUsed && st.prevP ? `<div class="label pace-note">Estimates lean on your previous knit (knit ${st.prevP.run || 1}) until this one has a few rows of its own.</div>` : ''}
       ${areaChart(pts, { id: 'pace' + p.id })}
       <div class="label" style="margin-top:-4px">Seconds per row, by session</div>
     </div>
 
+    ${seriesCompareHTML(p)}
     <div class="eyebrow">Average by stitch type</div>
     <div class="card">${kindHTML(p.logs.map(l => ({ l, s: p.sections.find(x => x.id === l.sid) })).filter(x => x.s && x.l.src !== 'set'), `Set a stitch type on each section (Edit project → Sections) to see ribbing, stockinette, colorwork and pattern averages. Your overall average is ${st.avg ? fmtDur(st.avg) + ' a row' : 'not available yet'}.`)}</div>
     <div id="pj-patterns">${patternsCard(p)}</div>
@@ -189,7 +192,7 @@ function projectView(p) {
     <div class="eyebrow" id="pj-sessions">Sessions</div>
     <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
     <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">${ptype(p).noun[0].toUpperCase() + ptype(p).noun.slice(1)} unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
-    <div class="btns" style="margin-bottom:20px"><a class="btn" href="#/notes/${p.id}">Print notes</a></div>
+    <div class="btns" style="margin-bottom:20px"><a class="btn" href="#/notes/${p.id}">Print notes</a><button class="btn" data-act="knit-again" data-id="${p.id}">Knit again</button></div>
     <button class="btn danger sm" style="width:100%;margin-bottom:28px" data-act="delete-project" data-id="${p.id}">Delete project</button>`;
 }
 

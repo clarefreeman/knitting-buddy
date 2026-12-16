@@ -93,7 +93,7 @@ function statsView() {
     ${cur ? '' : '<button class="btn sm" style="margin:0 0 12px" data-st="today">Back to today</button>'}
     <div class="card"><div class="trip"><div><b>${fmtDur(sum.sec)}</b><span>Time</span></div><div><b>${fmtNum(sum.rows)}</b><span>Rows</span></div><div><b>${sum.days}</b><span>Days knit</span></div></div>
     <div class="trip" style="margin-top:16px"><div><b>${sum.sessions}</b><span>Sessions</span></div><div><b>${sum.avg ? fmtDur(sum.avg) : '–'}</b><span>Avg row</span></div><div><b>${sum.sts ? fmtNum(sum.sts) : '–'}</b><span>Stitches</span></div></div></div>
-    ${habits}${bars}${kindsCard}${mediaCard}${calendar}${projects}${list}`;
+    ${habits}${bars}${kindsCard}${mediaCard}${seriesStatsHTML()}${calendar}${projects}${list}`;
 }
 function statsRender(keep = true) { const y = window.scrollY; $('#app').innerHTML = statsView(); window.scrollTo(0, keep ? y : 0); }
 

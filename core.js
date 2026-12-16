@@ -109,7 +109,15 @@ function kindHTML(arr, hint) {
 }
 
 // ---------- stats ----------
+// time and timed rows per section of a project, for comparing one knit with the next (src 'set' entries carry no time)
+function prevTotals(pp) {
+  const t = {}; if (!pp) return t;
+  pp.sections.forEach(s => { t[s.id] = { sec: 0, rows: 0, ts: 0, tr: 0, cast: s.kind === 'cast' }; });
+  pp.logs.forEach(l => { const x = t[l.sid]; if (!x) return; x.sec += l.sec; x.rows += l.rows; if (l.rows > 0 && l.sec > 0) { x.ts += l.sec; x.tr += l.rows; } });
+  return t;
+}
 function stats(p) {
+  const prevP = p.prev ? getProject(p.prev) : null, prevT = prevTotals(prevP); let prevUsed = false;
   const sec = {}, rows = {}, timedSec = {}, timedRows = {};
   p.sections.forEach(s => { sec[s.id] = 0; rows[s.id] = 0; timedSec[s.id] = 0; timedRows[s.id] = 0; });
   let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
@@ -126,14 +134,17 @@ function stats(p) {
   let remaining = 0, targetRows = 0, doneCapped = 0, missing = false, manual = 0; const skipped = [];
   const per = p.sections.map(s => {
     const avgS = timedRows[s.id] ? timedSec[s.id] / timedRows[s.id] : 0;
-    const left = Math.max(0, s.target - rows[s.id]);
-    let rowSec = avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
+    const fin = !!s.finished, left = fin ? 0 : Math.max(0, s.target - rows[s.id]);
+    const pv = prevT[s.prevId], avgPrev = pv && pv.tr ? pv.ts / pv.tr : 0;
+    // lean on the previous knit until this one has a few timed rows of its own
+    let rowSec = (timedRows[s.id] >= 8 && avgS) || avgPrev || avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
+    if (avgPrev && !(timedRows[s.id] >= 8 && avgS) && s.target && left) prevUsed = true;
     const est = left * rowSec;
-    if (s.target) { targetRows += s.target; doneCapped += Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
-    if (!s.target) { if (s.estH > 0) { manual++; remaining += Math.max(0, s.estH * 3600 - sec[s.id]); } else if (s.kind !== 'cast') skipped.push(s.name); }
-    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? Math.min(1, rows[s.id] / s.target) : 0 };
+    if (s.target) { targetRows += s.target; doneCapped += fin ? s.target : Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
+    if (!s.target) { if (s.estH > 0) { manual++; remaining += fin ? 0 : Math.max(0, s.estH * 3600 - sec[s.id]); } else if (prevT[s.prevId] && prevT[s.prevId].sec > 0 && s.kind !== 'cast') { manual++; remaining += fin ? 0 : Math.max(0, prevT[s.prevId].sec - sec[s.id]); if (!fin) prevUsed = true; } else if (s.kind !== 'cast' && !fin) skipped.push(s.name); }
+    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
   });
-  return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped };
+  return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
 }
 function allTimePace() {
   let s = 0, st = 0;

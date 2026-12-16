@@ -80,8 +80,18 @@ const actions = {
   'sec-note': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return;
     openDialog(`<h2>Notes · ${esc(s.name)}</h2><label class="field"><span>Stitch counts, reminders, pattern changes…</span><textarea id="sn-text" rows="7" placeholder="e.g. Dec every 4th row. Switch to 3.5 mm after the ribbing.">${esc(s.note || '')}</textarea></label>
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="sec-note-save" data-pid="${p.id}" data-id="${s.id}">Save</button></div>`); setTimeout(() => { const a = $('#sn-text'); if (a) a.focus(); }, 50); },
+  'sec-finish': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return;
+    if (s.finished) { delete s.finished; sel[p.id] = s.id; }
+    else {
+      s.finished = true; const i = p.sections.indexOf(s), rest = [...p.sections.slice(i + 1), ...p.sections.slice(0, i)].find(x => !x.finished && x.target);
+      if (!(S.active && S.active.pid === p.id)) { if (rest) sel[p.id] = rest.id; }
+    }
+    bumpStatus(p); save(); render(); },
   'sec-note-save': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return closeDialog(); const v = $('#sn-text').value.trim(); if (v) s.note = v; else delete s.note; save(); closeDialog(); render(); },
   'print-notes': () => window.print(),
+  'knit-again': async t => { const p = getProject(t.dataset.id); if (!p) return;
+    if (!confirm(`Start a new knit of “${seriesBase(p.name)}”?\n\nIt copies the setup — sections, gauge, needles, yarn list, patterns, charts and notes — with no sessions or progress. Estimates will lean on this knit's timings, and Stats can compare the two.`)) return;
+    await knitAgain(p.id); render(); },
   'media-edit': t => mediaEditDialog(t.dataset.id),
   'media-save': t => mediaSave(t.dataset.id),
   'media-delete': t => mediaDelete(t.dataset.id),

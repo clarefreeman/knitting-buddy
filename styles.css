@@ -340,3 +340,15 @@ dialog .wp-sticky { background: #fff; }
   .np-details, .np-head span, .np-title div { font-size: 9.5pt; }
   .np-lines i { height: 0.3in; border-bottom: 0.5pt solid #777; }
 }
+
+.secfin { display: block; width: 100%; margin: 0 0 14px; }
+.secfin.is { background: #e5efe9; border-color: #b9d3c5; color: #1f4a3a; }
+
+.cmps { margin-top: 14px; }
+.cmp { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.cmp > div { min-width: 0; flex: 1; }
+.cmp b { font-weight: 500; display: block; margin-bottom: 2px; }
+.cmp .label { display: block; }
+.cmp em { font-style: normal; font-weight: 500; font-size: 14px; white-space: nowrap; padding-top: 2px; color: var(--muted); }
+.cmp em.good { color: #1f6a4a; }
+.cmp em.slow { color: #9a5a1a; }

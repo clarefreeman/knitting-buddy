@@ -31,7 +31,7 @@ function notesView(p) {
     ${gauges.length ? `<div><b>Gauge</b><span>${gauges.join('<br>')}</span></div>` : ''}
     ${needles.length ? `<div><b>Needles</b><span>${needles.join(' · ')}</span></div>` : ''}
     ${yarns.length ? `<div><b>Yarn</b><span>${yarns.map(y => esc(y.name) + (y.weight ? ` (${esc(y.weight)})` : '')).join('<br>')}</span></div>` : ''}</div>` : '';
-  const body = secs.map((s, i) => `<section class="np-sec"><div class="np-head"><h2>${i + 1}. ${esc(s.name)}</h2><span>${esc(npSectionMeta(p, s))}</span></div>
+  const body = secs.map((s, i) => `<section class="np-sec"><div class="np-head"><h2>${i + 1}. ${esc(s.name)}${s.finished ? ' ✓' : ''}</h2><span>${esc(npSectionMeta(p, s))}</span></div>
     ${(s.parts || []).length ? `<ul class="np-parts">${s.parts.map(pt => `<li><i></i>${npPart(p, s, pt)}</li>`).join('')}</ul>` : ''}
     ${s.note ? `<div class="np-note">${esc(s.note)}</div>` : ''}
     ${NP.lines ? `<div class="np-lines">${'<i></i>'.repeat(s.note ? 2 : 4)}</div>` : ''}</section>`).join('');
