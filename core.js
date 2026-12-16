@@ -73,16 +73,17 @@ function stats(p) {
   p.sections.forEach(s => { if (s.sts && timedRows[s.id]) { ps += timedSec[s.id]; pst += timedRows[s.id] * s.sts; } });
   const secPerStitch = pst ? ps / pst : 0;
   const avg = tR ? tS / tR : 0;
-  let remaining = 0, targetRows = 0, doneCapped = 0, missing = false;
+  let remaining = 0, targetRows = 0, doneCapped = 0, missing = false, manual = 0; const skipped = [];
   const per = p.sections.map(s => {
     const avgS = timedRows[s.id] ? timedSec[s.id] / timedRows[s.id] : 0;
     const left = Math.max(0, s.target - rows[s.id]);
     let rowSec = avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
     const est = left * rowSec;
     if (s.target) { targetRows += s.target; doneCapped += Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
+    if (!s.target) { if (s.estH > 0) { manual++; remaining += Math.max(0, s.estH * 3600 - sec[s.id]); } else skipped.push(s.name); }
     return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? Math.min(1, rows[s.id] / s.target) : 0 };
   });
-  return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing };
+  return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped };
 }
 function allTimePace() {
   let s = 0, st = 0;

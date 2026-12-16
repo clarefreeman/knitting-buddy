@@ -4,15 +4,30 @@ const CONSTR = {
   'raglan-td': 'Top-down raglan',
   'circ-td': 'Top-down circular yoke',
   'bu': 'Seamless bottom-up (raglan yoke)',
-  'drop': 'Drop shoulder (flat pieces)'
+  'drop': 'Drop shoulder (flat pieces)',
+  'sock-cd-flap': 'Cuff-down, heel flap & gusset',
+  'sock-cd-short': 'Cuff-down, short-row heel',
+  'sock-cd-after': 'Cuff-down, afterthought heel',
+  'sock-tu': 'Toe-up, short-row heel'
 };
+const isSock = d => String(d.construction).startsWith('sock');
+const GARMENT_DEFAULT = { sweater: 'raglan-td', sock: 'sock-cd-flap' };
+const SOCKS = ['sock-cd-flap', 'sock-cd-short', 'sock-cd-after', 'sock-tu'];
+const GAUGE_DEFAULT = { sweater: [20, 28], sock: [32, 44] };
+function draftSetGarment(d, g) {
+  if (g === (isSock(d) ? 'sock' : 'sweater')) return;
+  d.gstash = d.gstash || {}; d.gstash[isSock(d) ? 'sock' : 'sweater'] = [d.gs, d.gr];
+  [d.gs, d.gr] = d.gstash[g] || GAUGE_DEFAULT[g]; d.construction = GARMENT_DEFAULT[g];
+}
 function defaultDraft() {
   return { unit: 'cm', construction: 'raglan-td', gs: 20, gr: 28, chest: 50, length: 62, rib: 6, sleeve: 44, cuff: 10, arm: 17, neck: 20, yoke: 22, under: 4, armhole: 22, shoulder: 40, neckDepth: 7, incRounds: 6,
-    evenFrom: 100, evenTo: 120 };
+    evenFrom: 100, evenTo: 120, sCirc: 20, sFoot: 24, sLeg: 16, sRib: 4 };
 }
+const SW = ['raglan-td', 'circ-td', 'bu', 'drop'];
 const FIELDS = [
-  ['chest', 'Chest width (flat)', null], ['length', 'Total body length', null], ['rib', 'Hem / cuff ribbing length', null],
-  ['sleeve', 'Sleeve length (underarm to cuff)', null], ['cuff', 'Cuff width (flat)', null], ['arm', 'Upper arm width (flat)', null],
+  ['sCirc', 'Foot circumference (around)', SOCKS], ['sFoot', 'Foot length (heel to toe)', SOCKS], ['sLeg', 'Leg length (cuff to start of heel)', SOCKS], ['sRib', 'Cuff ribbing length', SOCKS],
+  ['chest', 'Chest width (flat)', SW], ['length', 'Total body length', SW], ['rib', 'Hem / cuff ribbing length', SW],
+  ['sleeve', 'Sleeve length (underarm to cuff)', SW], ['cuff', 'Cuff width (flat)', SW], ['arm', 'Upper arm width (flat)', SW],
   ['neck', 'Neck width (flat)', ['raglan-td', 'circ-td', 'bu', 'drop']], ['yoke', 'Yoke depth', ['raglan-td', 'circ-td', 'bu']],
   ['under', 'Underarm gap (each side)', ['raglan-td', 'circ-td', 'bu']], ['armhole', 'Armhole depth', ['drop']],
   ['shoulder', 'Shoulder to shoulder width', ['drop']], ['neckDepth', 'Front neck depth', ['drop']], ['incRounds', 'Number of increase rounds', ['circ-td']]
@@ -66,7 +81,68 @@ function yokeRoundsPlan(total, neck, rows) {
   return { N, a, b, plain: Math.max(0, rows - 2 * N) };
 }
 
+// sock geometry shared by the plan, the schematic and "save as project"
+function sockGeo(d) {
+  const g = d.gs / (d.unit === 'cm' ? 10 : 4), r = d.gr / (d.unit === 'cm' ? 10 : 4);
+  const S = Math.max(8, rMult(d.sCirc * g, 4)), n = S / 2, c = d.construction;
+  const ribRows = Math.round(d.sRib * r), legRows = Math.max(0, Math.round((d.sLeg - d.sRib) * r));
+  const third = Math.max(1, Math.round(n / 3)), mid = n - 2 * third;
+  const n1 = Math.max(0, Math.round((S - n) / 4)), n2 = Math.max(0, Math.round((n - 16) / 4)), toeRows = 2 * n1 + n2, toeEnd = Math.max(8, n - 4 * n2);
+  let flapRows = 0, turnRows = 0, P = 0, gussetRows = 0, heelRows;
+  if (c === 'sock-cd-flap') { flapRows = rEven(n); turnRows = 2 * third; P = flapRows / 2 + 1; gussetRows = 2 * Math.max(0, Math.ceil((mid + 2 * P - n) / 2)); heelRows = flapRows + turnRows + gussetRows; }
+  else heelRows = c === 'sock-cd-after' ? toeRows : 4 * third; // an afterthought heel is worked like a second toe
+  const heelAlong = c === 'sock-cd-flap' ? turnRows + gussetRows : Math.round(heelRows / 2); // a short-row heel only adds about half its rows to the foot length
+  const toeLen = toeRows / r, heelLen = heelAlong / r;
+  const footRows = c === 'sock-tu' ? Math.max(0, Math.round((d.sFoot - heelLen) * r) - toeRows) : Math.max(0, Math.round((d.sFoot - toeLen) * r) - heelAlong);
+  return { g, r, S, n, c, ribRows, legRows, third, mid, n1, n2, toeRows, toeEnd, flapRows, turnRows, P, gussetRows, heelRows, heelAlong, toeLen, heelLen, footRows };
+}
+function sockPlan(d) {
+  const k = sockGeo(d), pace = allTimePace(), est = (rows, sts) => pace ? fmtTime(rows * sts * pace) : '';
+  const { S, n, third, mid } = k, out = [], warns = [];
+  const legLines = [`Cast on ${S} sts, join in the round. Rib for ${k.ribRows} rounds (${d.sRib} ${d.unit}).`, `Knit ${k.legRows} rounds straight (${(d.sLeg - d.sRib).toFixed(1)} ${d.unit}) so the leg measures ${d.sLeg} ${d.unit} to the heel.`];
+  const toeLines = [`Decrease 4 sts every other round ${k.n1} times (${S} → ${n} sts), then every round ${k.n2} times (→ ${k.toeEnd} sts). That's ${k.toeRows} rounds, about ${k.toeLen.toFixed(1)} ${d.unit}.`, `Graft the remaining ${k.toeEnd} sts closed.`];
+  const shortHeel = [`Work over ${n} sts (half the round), the rest on hold.`, `Short rows: turn ${third} sts from the end of each row, one more stitch each time, until ${third} sts are left unworked on each side and ${mid} in the middle (${2 * third} rows).`, `Then work back out, closing the gaps, until all ${n} sts are worked again (${2 * third} more rows). ${k.heelRows} rows in all.`];
+  if (k.c === 'sock-cd-flap') {
+    out.push({ title: 'Cuff & leg', time: est(k.ribRows + k.legRows, S), lines: legLines });
+    out.push({ title: 'Heel flap', time: est(k.flapRows, n), lines: [`Work back and forth on ${n} sts for ${k.flapRows} rows. Slip the first stitch of every row; [sl1, k1] across on right-side rows, purl on wrong-side rows.`, `That makes a square flap, ${k.flapRows / 2} slipped edge sts per side.`] });
+    out.push({ title: 'Heel turn', time: est(k.turnRows, mid), lines: [`Divide the ${n} sts into ${third} / ${mid} / ${third}.`, `Work short rows over the middle ${mid}, decreasing 1 st at the gap on every row until the ${third} side sts on each side are used up (${k.turnRows} rows). About ${mid} sts remain.`] });
+    out.push({ title: 'Gusset', time: est(k.gussetRows, (S + n) / 2), lines: [`Pick up ${k.P} sts along each side of the flap (${k.flapRows / 2} edge sts plus 1 in the gap), then knit across the instep.`, `Decrease 1 st each side of the instep every other round until you're back to ${S} sts (${k.gussetRows} rounds).`] });
+    out.push({ title: 'Foot', time: est(k.footRows, S), lines: [`Knit ${k.footRows} rounds straight on ${S} sts, until the foot measures ${(d.sFoot - k.toeLen).toFixed(1)} ${d.unit} from the back of the heel.`] });
+    out.push({ title: 'Toe', time: est(k.toeRows, (S + k.toeEnd) / 2), lines: toeLines });
+  } else if (k.c === 'sock-cd-after') {
+    out.push({ title: 'Cuff & leg', time: est(k.ribRows + k.legRows, S), lines: [...legLines, `Heel marker: knit ${n} sts (the sole half) with contrasting waste yarn, slide them back onto the left needle, and carry on with the main yarn across the same ${n} sts.`] });
+    out.push({ title: 'Foot', time: est(k.footRows, S), lines: [`Knit ${k.footRows} rounds straight on ${S} sts after the waste yarn, (about ${(k.footRows / k.r).toFixed(1)} ${d.unit}) from the waste-yarn row to the start of the toe.`] });
+    out.push({ title: 'Toe', time: est(k.toeRows, (S + k.toeEnd) / 2), lines: toeLines });
+    out.push({ title: 'Heel (afterthought)', time: est(k.heelRows, (S + k.toeEnd) / 2), lines: [`Unpick the waste yarn and put the ${n} live sts below and ${n} above it on needles (pick up 1–2 extra at each corner to close the gaps, and decrease them away on the first round).`, `Join and decrease like the toe: 4 sts every other round ${k.n1} times (${S} → ${n} sts), then every round ${k.n2} times (→ ${k.toeEnd} sts). ${k.heelRows} rounds, about ${(k.heelRows / k.r).toFixed(1)} ${d.unit}.`, `Graft the remaining ${k.toeEnd} sts closed.`] });
+  } else if (k.c === 'sock-cd-short') {
+    out.push({ title: 'Cuff & leg', time: est(k.ribRows + k.legRows, S), lines: legLines });
+    out.push({ title: 'Heel (short rows)', time: est(k.heelRows, n), lines: shortHeel });
+    out.push({ title: 'Foot', time: est(k.footRows, S), lines: [`Rejoin in the round. Knit ${k.footRows} rounds straight on ${S} sts, until the foot measures ${(d.sFoot - k.toeLen).toFixed(1)} ${d.unit} from the back of the heel.`] });
+    out.push({ title: 'Toe', time: est(k.toeRows, (S + k.toeEnd) / 2), lines: toeLines });
+  } else {
+    out.push({ title: 'Toe (from the tip)', time: est(k.toeRows, (S + k.toeEnd) / 2), lines: [`Cast on ${k.toeEnd} sts (a provisional or Turkish cast-on).`, `Increase 4 sts every round ${k.n2} times (→ ${n} sts), then every other round ${k.n1} times (→ ${S} sts). That's ${k.toeRows} rounds, about ${k.toeLen.toFixed(1)} ${d.unit}.`] });
+    out.push({ title: 'Foot', time: est(k.footRows, S), lines: [`Knit ${k.footRows} rounds straight on ${S} sts, until the foot measures ${(d.sFoot - k.heelLen).toFixed(1)} ${d.unit} from the toe tip.`] });
+    out.push({ title: 'Heel (short rows)', time: est(k.heelRows, n), lines: shortHeel });
+    out.push({ title: 'Leg & cuff', time: est(k.legRows + k.ribRows, S), lines: [`Knit ${k.legRows} rounds straight on ${S} sts (leg ${d.sLeg} ${d.unit} including the rib).`, `Rib for ${k.ribRows} rounds (${d.sRib} ${d.unit}). Bind off loosely or with a stretchy bind-off.`] });
+  }
+  if (S < 16) warns.push('That is very few stitches for a sock — check the circumference and gauge.');
+  if (k.footRows <= 0) warns.push('The foot is too short for the heel and toe at this gauge — increase the foot length.');
+  if (d.sLeg < d.sRib) warns.push('The leg is shorter than the cuff ribbing.');
+  out.push({ title: 'Make a pair', lines: ['Every figure is for one sock — work the second to match.'] });
+  return { out, warns, g: k.g, r: k.r, body: S, pace, sock: true };
+}
+function sockSchematic(d) {
+  const w = d.sCirc / 2, W = d.sFoot + 6, H = d.sLeg + w, sc = 300 / Math.max(W, H * .9);
+  const x = v => 20 + v * sc, y = v => 20 + v * sc, k = `stroke="#222433" stroke-width="1.5" fill="#f3eee3" stroke-linejoin="round"`;
+  const t = (px, py, s, a = 'middle') => `<text x="${px}" y="${py}" font-size="11" fill="#52584c" text-anchor="${a}" font-family="Instrument Sans,sans-serif">${s}</text>`;
+  return `<svg viewBox="0 0 ${W * sc + 40} ${H * sc + 44}" class="chart" style="max-width:420px;margin:0 auto">
+   <path d="M${x(0)} ${y(0)} H${x(w)} V${y(d.sLeg)} H${x(d.sFoot)} V${y(H)} H${x(0)}Z" ${k}/>
+   <line x1="${x(0)}" y1="${y(d.sRib)}" x2="${x(w)}" y2="${y(d.sRib)}" stroke="#7c94f8" stroke-dasharray="4 4"/>
+   ${t(x(w / 2), y(d.sRib) - 5, 'rib ' + d.sRib)}${t(x(w / 2), y(d.sLeg / 2) + 4, 'leg ' + d.sLeg)}${t(x(d.sFoot / 2 + w / 2), y(d.sLeg + w / 2) + 4, 'foot ' + d.sFoot + d.unit)}${t(x(w / 2), y(0) - 6, 'around ' + d.sCirc)}</svg>`;
+}
+
 function draftPlan(d) {
+  if (isSock(d)) return sockPlan(d);
   const g = d.gs / (d.unit === 'cm' ? 10 : 4), r = d.gr / (d.unit === 'cm' ? 10 : 4);
   const pace = allTimePace();
   const est = (rows, sts) => pace ? fmtTime(rows * sts * pace) : '';
@@ -142,12 +218,44 @@ function schematic(d) {
 
 function draftOutputHTML() {
   const d = S.draft, P = draftPlan(d);
-  return `<div class="card"><div class="head-row"><h2>${CONSTR[d.construction]}</h2><span class="pill blue">${P.body} body sts</span></div>
-    ${schematic(d)}</div>
+  return `<div class="card"><div class="head-row"><h2>${CONSTR[d.construction]}</h2><span class="pill blue">${P.body} ${P.sock ? 'sts around' : 'body sts'}</span></div>
+    ${isSock(d) ? sockSchematic(d) : schematic(d)}</div>
     ${P.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
     <div class="card">${P.out.map(s => `<div class="step"><h3>${esc(s.title)}<em>${s.time || ''}</em></h3><ul>${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
       ${s.table ? `<table class="tbl"><tr><th>Inc round</th><th>Round #</th><th>Sts before</th><th>Sts after</th></tr>${s.table.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table>` : ''}</div>`).join('')}
       ${P.pace ? `<div class="label">Time estimates use your pace so far: ${(P.pace).toFixed(2)} s per stitch.</div>` : '<div class="label">Knit and time a project to get time estimates here.</div>'}</div>`;
+}
+
+// the draft turned into project sections (rows + stitches per row), ready for the setup wizard
+function draftSections(d) {
+  if (isSock(d)) {
+    const k = sockGeo(d), sec = (name, rows, a, b) => ({ ...wBlank(name), rows: rows || '', ...(a === b ? { stsMode: 'same', sts: a } : { stsMode: 'change', stsA: a, stsB: b }) });
+    const leg = sec('Cuff & leg', k.ribRows + k.legRows, k.S, k.S), toe = sec('Toe', k.toeRows, k.S, k.toeEnd), foot = sec('Foot', k.footRows, k.S, k.S);
+    if (k.c === 'sock-cd-flap') return [leg, sec('Heel', k.heelRows, k.n, k.n), foot, toe];
+    if (k.c === 'sock-cd-short') return [leg, sec('Heel', k.heelRows, k.n, k.n), foot, toe];
+    if (k.c === 'sock-cd-after') return [leg, foot, toe, sec('Heel', k.heelRows, k.S, k.toeEnd)];
+    return [{ ...toe, stsA: k.toeEnd, stsB: k.S }, foot, sec('Heel', k.heelRows, k.n, k.n), leg];
+  }
+  const g = d.gs / (d.unit === 'cm' ? 10 : 4), r = d.gr / (d.unit === 'cm' ? 10 : 4);
+  const body = rMult(2 * d.chest * g, 4), cuff = rEven(2 * d.cuff * g), arm = rEven(2 * d.arm * g), neck = rMult(2 * d.neck * g, 4);
+  const ribRows = Math.round(d.rib * r), sleeveRows = Math.max(0, Math.round((d.sleeve - d.rib) * r)) + ribRows;
+  const u = rEven(d.under * g), sleeveEnd = arm - u, totalEnd = body - 2 * u + 2 * sleeveEnd;
+  const yokeRows = Math.round(d.yoke * r), bodyRows = Math.max(0, Math.round((d.length - d.yoke - d.rib) * r)) + ribRows;
+  const sec = (name, rows, a, b) => ({ ...wBlank(name), rows: rows || '', ...(a === b || b == null ? { stsMode: 'same', sts: a || '' } : { stsMode: 'change', stsA: a, stsB: b }) });
+  const sleeves = (a, b) => [sec('Sleeve 1', sleeveRows, a, b), sec('Sleeve 2', sleeveRows, a, b)];
+  if (d.construction === 'drop') {
+    const back = rEven(d.chest * g), c = rEven(d.cuff * g), a = rEven(d.arm * g), armRows = Math.round(d.armhole * r), toArm = Math.max(0, Math.round((d.length - d.armhole - d.rib) * r));
+    const bodyR = ribRows + toArm + armRows;
+    return [sec('Back', bodyR, back), sec('Front', bodyR, back), ...sleeves(c, a)];
+  }
+  if (d.construction === 'bu') return [sec('Body', bodyRows, body), ...sleeves(cuff, arm), sec('Yoke', yokeRows, totalEnd, neck)];
+  return [sec('Yoke', yokeRows, neck, totalEnd), sec('Body', bodyRows, body), ...sleeves(sleeveEnd + u, cuff)];
+}
+function draftSaveAsProject() {
+  const d = S.draft, u = d.unit;
+  const gauge = { ...newGauge('Stockinette'), post: { s: String(d.gs), r: String(d.gr) }, pre: { s: '', r: '' } };
+  WZ_SEED = { name: isSock(d) ? (d.construction === 'sock-tu' ? 'Sock (toe-up)' : 'Sock (cuff-down)') : CONSTR[d.construction] + ' sweater', unit: u, gauges: [gauge], basis: 'post', sections: draftSections(d) };
+  location.hash = '#/setup/new';
 }
 
 function evenOutputHTML() {
@@ -158,15 +266,17 @@ function evenOutputHTML() {
 function draftView() {
   if (!S.draft) S.draft = defaultDraft();
   const d = S.draft;
-  const fields = FIELDS.filter(f => !f[2] || f[2].includes(d.construction)).map(([k, label]) => `<label class="field"><span>${label}${k === 'incRounds' ? '' : ' (' + d.unit + ')'}</span><input type="number" step="0.1" data-draft="${k}" value="${d[k]}"></label>`).join('');
-  return `<header class="hd"><h1>Draft</h1><span class="date">Sweater maths</span></header>
+  const fields = FIELDS.filter(f => f[2].includes(d.construction)).map(([k, label]) => `<label class="field"><span>${label}${k === 'incRounds' ? '' : ' (' + d.unit + ')'}</span><input type="number" step="0.1" data-draft="${k}" value="${d[k]}"></label>`).join('');
+  return `<header class="hd"><h1>Draft</h1><span class="date">Sweater &amp; sock maths</span></header>
     <div class="card"><div class="head-row"><h2>Setup</h2><div class="seg"><button class="${d.unit === 'cm' ? 'on' : ''}" data-act="unit" data-u="cm">cm</button><button class="${d.unit === 'in' ? 'on' : ''}" data-act="unit" data-u="in">in</button></div></div>
-      <label class="field"><span>Construction</span><select data-draft="construction">${Object.entries(CONSTR).map(([k, v]) => `<option value="${k}" ${d.construction === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <div class="field"><span>Garment</span><div class="seg"><button class="${isSock(d) ? '' : 'on'}" data-act="garment" data-g="sweater">Sweater</button><button class="${isSock(d) ? 'on' : ''}" data-act="garment" data-g="sock">Sock</button></div></div>
+      <label class="field"><span>Construction</span><select data-draft="construction">${Object.entries(CONSTR).filter(([k]) => isSock(d) === k.startsWith('sock')).map(([k, v]) => `<option value="${k}" ${d.construction === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="two"><label class="field"><span>Stitches per ${d.unit === 'cm' ? '10 cm' : '4 in'}</span><input type="number" step="0.1" data-draft="gs" value="${d.gs}"></label>
       <label class="field"><span>Rows per ${d.unit === 'cm' ? '10 cm' : '4 in'}</span><input type="number" step="0.1" data-draft="gr" value="${d.gr}"></label></div>
-      <div class="label" style="margin:2px 0 10px">Measurements are finished, laid flat — like a schematic.</div>
+      <div class="label" style="margin:2px 0 10px">${isSock(d) ? 'Sock measurements are finished: circumference is all the way around.' : 'Measurements are finished, laid flat — like a schematic.'}</div>
       <div class="two">${fields}</div></div>
     <div id="draft-out">${draftOutputHTML()}</div>
+    <div class="card"><button class="tap" style="font-size:20px;padding:16px" data-act="draft-save">Save as project</button><div class="label" style="margin-top:10px">Opens the setup with these sections, row counts and your gauge filled in. Check it over, add yarn and needles, then save.</div></div>
     <div class="eyebrow">Even increase / decrease</div>
     <div class="card"><div class="two"><label class="field"><span>Stitches now</span><input type="number" data-draft="evenFrom" value="${d.evenFrom}"></label><label class="field"><span>Stitches wanted</span><input type="number" data-draft="evenTo" value="${d.evenTo}"></label></div>
     <div id="even-out">${evenOutputHTML()}</div></div>`;

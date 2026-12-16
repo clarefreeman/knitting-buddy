@@ -133,8 +133,9 @@ function projectView(p) {
   const pts = sessionPoints(p);
   const segs = p.sections.map(s => `<button class="${s.id === cur ? 'on' : ''}" data-act="pick" data-id="${s.id}">${esc(s.name)}</button>`).join('');
   const rowNow = curPer ? curPer.rows + (a ? a.taps.length : 0) : 0;
-  const projectedStr = st.targetRows ? fmtDur(st.projected) : '–';
-  const leftStr = st.targetRows ? (st.pct >= 1 ? 'Done' : st.missing ? '–' : fmtDur(st.remaining)) : '–';
+  const hasEst = st.targetRows || st.manual;
+  const projectedStr = hasEst ? fmtDur(st.projected) : '–';
+  const leftStr = hasEst ? (st.pct >= 1 && !st.manual ? 'Done' : st.missing ? '–' : fmtDur(st.remaining)) : '–';
   const grid = st.per.map(x => {
     const v = p.logs.filter(l => l.sid === x.s.id && l.rows > 0 && l.sec > 0).sort((m, n) => m.start - n.start).map(l => l.sec / l.rows);
     const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
@@ -153,32 +154,33 @@ function projectView(p) {
     ${other ? `<div class="banner"><span>Session running on ${esc(other.name)}</span><a class="btn sm" href="#/p/${other.id}">Open</a></div>` : ''}
     <div class="trip top"><div><b>${fmtDur(st.totalSec)}</b><span>Time</span></div><div><b>${fmtNum(st.totalRows)}</b><span>Rows</span></div><div><b>${st.avg ? fmtDur(st.avg) : '–'}</b><span>Avg row</span></div></div>
 
-    <div class="card">
+    <div class="card" id="pj-knit">
       <div class="seg">${segs}</div>
       <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
       <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
       <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
       ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
-      : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Add manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
+      : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
     </div>
 
-    <div class="card">
+    <div class="card" id="pj-pace">
       <div class="head-row"><h2>Pace</h2>${pace}</div>
       <div class="trip"><div><b>${leftStr}</b><span>Est. left</span></div><div><b>${projectedStr}</b><span>Projected total</span></div><div><b>${Math.round(st.pct * 100)}<small>%</small></b><span>Of rows</span></div></div>
+      ${st.skipped.length && projStatus(p) !== 'finished' ? `<div class="label pace-note">Not in this estimate: ${st.skipped.map(esc).join(', ')} (no row count). <button class="linkbtn" data-act="edit-project" data-id="${p.id}">Add a time estimate</button></div>` : ''}
       ${areaChart(pts, { id: 'pace' + p.id })}
       <div class="label" style="margin-top:-4px">Seconds per row, by session</div>
     </div>
 
-    ${patternsCard(p)}
+    <div id="pj-patterns">${patternsCard(p)}</div>
 
-    ${chartsCard(p)}
+    <div id="pj-charts">${chartsCard(p)}</div>
 
-    ${detailsCard(p)}
-    <div class="eyebrow">Sections</div>
+    <div id="pj-details">${detailsCard(p)}</div>
+    <div class="eyebrow" id="pj-sections">Sections</div>
     <div class="card"><div class="grid2">${grid}</div></div>
 
-    <div class="eyebrow">Sessions</div>
+    <div class="eyebrow" id="pj-sessions">Sessions</div>
     <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
     <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">Sweater unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
     <button class="btn danger sm" style="width:100%;margin-bottom:28px" data-act="delete-project" data-id="${p.id}">Delete project</button>`;

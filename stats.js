@@ -59,7 +59,7 @@ function statsView() {
   const monthMax = Math.max(1, ...Array.from({ length: nDays }, (_, i) => perDay[dayKey(addDays(m0, i))] || 0));
   let cells = Array(lead).fill('<span></span>').join('');
   for (let i = 0; i < nDays; i++) {
-    const d = addDays(m0, i), sec = perDay[dayKey(d)] || 0, a = sec ? (.2 + .8 * sec / monthMax) : 0, selected = +d >= +from && +d < +to;
+    const d = addDays(m0, i), sec = perDay[dayKey(d)] || 0, a = sec ? (.2 + .8 * sec / monthMax) : 0, selected = ST.mode !== 'month' && +d >= +from && +d < +to;
     cells += `<button class="cal-d ${sec ? 'has' : ''} ${+d === +nowD ? 'today' : ''} ${selected ? 'sel' : ''}" style="${sec ? `background:rgba(124,148,248,${a.toFixed(2)})` : ''}" data-st="day" data-d="${+d}" aria-label="${fmtD(d, { month: 'long', day: 'numeric' })}${sec ? ', ' + fmtDur(sec) : ''}">${i + 1}</button>`;
   }
   const calendar = `<div class="card"><div class="head-row" style="margin-bottom:8px"><h2>${fmtD(m0, { month: 'long', year: 'numeric' })}</h2></div>

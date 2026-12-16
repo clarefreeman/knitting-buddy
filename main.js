@@ -3,8 +3,8 @@ function render() {
   const h = location.hash.slice(1) || '/';
   const [, a, b, c] = h.split('/');
   const el = $('#app');
-  document.querySelectorAll('.tabs a').forEach(t => t.classList.toggle('on', t.dataset.tab === (a === 'draft' ? 'draft' : a === 'stats' ? 'stats' : 'home')));
   const p = b && getProject(b);
+  renderTabs(a, p);
   if (a === 'p' && p) el.innerHTML = projectView(p);
   else if (a === 'share' && p) { shareView(p); }
   else if (a === 'chart' && p && (p.charts || []).find(x => x.id === c)) { chartView(p, p.charts.find(x => x.id === c)); }
@@ -70,6 +70,8 @@ const actions = {
   },
   'delete-log': t => { const p = getProject(t.dataset.pid); p.logs = p.logs.filter(l => l.id !== t.dataset.id); save(); closeDialog(); render(); },
   'del-pattern': t => { if (confirm('Remove this pattern file from the project?')) removePattern(t.dataset.pid, t.dataset.id); },
+  garment: t => { draftSetGarment(S.draft, t.dataset.g); save(); render(); },
+  'draft-save': () => draftSaveAsProject(),
   unit: t => { draftSetUnit(S.draft, t.dataset.u); save(); render(); }
 };
 document.addEventListener('change', e => { const sid = e.target.dataset.status; if (sid) { const sp = getProject(sid); if (sp) { sp.status = e.target.value; save(); render(); } return; } const u = e.target.dataset.upload; if (u && e.target.files.length) { addPatternFiles(u, [...e.target.files]); e.target.value = ''; } });
@@ -92,7 +94,35 @@ document.addEventListener('input', e => {
 if (!S.draft) S.draft = defaultDraft();
 Object.keys(defaultDraft()).forEach(k => { if (!(k in S.draft)) S.draft[k] = defaultDraft()[k]; });
 if (S.active && S.active.resumedAt) keepAwake(true);
-render();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 document.addEventListener('change', e => { if (e.target.id === 'sr-sid') { const p = getProject(location.hash.split('/')[2]); if (p) $('#sr-n').value = rowsDone(p, e.target.value); } });
+
+// ---------- bottom bar: app tabs, or shortcuts when a project is open ----------
+const PJ_TABS = [['pj-knit', 'Knit'], ['pj-patterns', 'Patterns'], ['pj-charts', 'Charts'], ['pj-details', 'Details'], ['pj-sessions', 'Sessions']];
+function renderTabs(a, p) {
+  const nav = $('.tabs'), mode = a === 'p' && p ? 'project' : 'app';
+  if (nav.dataset.mode !== mode) {
+    nav.dataset.mode = mode; nav.classList.toggle('pj', mode === 'project');
+    nav.innerHTML = mode === 'project'
+      ? '<a href="#/" class="back-tab" aria-label="All projects">‹</a>' + PJ_TABS.map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')
+      : '<a href="#/" data-tab="home">Projects</a><a href="#/stats" data-tab="stats">Stats</a><a href="#/draft" data-tab="draft">Draft</a>';
+  }
+  if (mode === 'app') nav.querySelectorAll('a').forEach(t => t.classList.toggle('on', t.dataset.tab === (a === 'draft' ? 'draft' : a === 'stats' ? 'stats' : 'home')));
+  else pjSpy();
+}
+function pjSpy() {
+  const nav = $('.tabs'); if (nav.dataset.mode !== 'project') return;
+  let cur = PJ_TABS[0][0];
+  PJ_TABS.forEach(([id]) => { const e = document.getElementById(id); if (e && e.getBoundingClientRect().top < innerHeight * .45) cur = id; });
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = PJ_TABS[PJ_TABS.length - 1][0];
+  nav.querySelectorAll('[data-jump]').forEach(b => b.classList.toggle('on', b.dataset.jump === cur));
+}
+addEventListener('scroll', pjSpy, { passive: true });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-jump]'); if (!b) return;
+  const el = document.getElementById(b.dataset.jump); if (!el) return;
+  const top = b.dataset.jump === 'pj-knit' ? 0 : el.getBoundingClientRect().top + scrollY - 14;
+  scrollTo({ top, behavior: 'smooth' });
+});
+render();

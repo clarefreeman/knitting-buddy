@@ -17,6 +17,7 @@ function wPartRows(d, s, pt) { if (pt.type === 'rows') return Math.round(wNum(pt
 const wTarget = (d, s) => (s.mode === 'steps' ? (s.parts || []).reduce((a, pt) => a + wPartRows(d, s, pt), 0) : s.mode === 'length' ? wCalcRows(d, s) : Math.round(wNum(s.rows)));
 const wAvgSts = s => (s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? Math.round((wNum(s.stsA) + wNum(s.stsB)) / 2) : Math.round(wNum(s.sts)));
 
+let WZ_SEED = null;
 function wizInit(key) {
   const p = key === 'new' ? null : getProject(key);
   if (key !== 'new' && !p) { location.hash = '#/'; return; }
@@ -25,15 +26,16 @@ function wizInit(key) {
     name: p.name, status: projStatus(p), unit: p.unit || 'cm', est: p.estHours || '', basis: p.gaugeBasis || 'post', tpl: '',
     gauges: JSON.parse(JSON.stringify(p.gauges || [])), pg: { s: '', r: '', note: '', ...(p.patternGauge || {}) }, size: p.size || '', sizeIdx: p.sizeIdx != null ? p.sizeIdx + 1 : '', yarns: JSON.parse(JSON.stringify(p.yarns || [])), needles: JSON.parse(JSON.stringify(p.needles || [])), pats: (p.patterns || []).map(x => ({ id: x.id, name: x.name, type: x.type, pages: x.pages || 1, sp: JSON.parse(JSON.stringify(x.sp || {})) })), removed: [],
     sections: p.sections.map(s => ({
-      done: '', needleMm: ((p.needles || []).find(n => n.id === s.needleId) || {}).mm || '', parts: JSON.parse(JSON.stringify(s.parts || [])),
+      done: '', estH: s.estH || '', needleMm: ((p.needles || []).find(n => n.id === s.needleId) || {}).mm || '', parts: JSON.parse(JSON.stringify(s.parts || [])),
       id: s.id, name: s.name, mode: s.mode || 'rows', rows: s.mode === 'length' ? (s.rows || '') : (s.target || ''), length: s.length || '', gid: s.gid || '',
       stsMode: s.stsMode || (s.stsA && s.stsB ? 'change' : 'same'), sts: s.sts || '', stsA: s.stsA || '', stsB: s.stsB || ''
     }))
   } : { name: '', status: 'planned', unit: 'cm', est: '', basis: 'post', tpl, gauges: [], pg: { s: '', r: '', note: '' }, size: '', sizeIdx: '', yarns: [], needles: [], pats: [], removed: [], sections: wTplSections(tpl) };
+  if (key === 'new' && WZ_SEED) { Object.assign(d, WZ_SEED); WZ_SEED = null; }
   if (!d.gauges.length) d.gauges.push(newGauge('Stockinette'));
   WZ = { key, step: 0, d };
 }
-const wBlank = name => ({ id: uid(), name, done: '', needleMm: '', parts: [], mode: 'rows', rows: '', length: '', gid: '', stsMode: 'same', sts: '', stsA: '', stsB: '' });
+const wBlank = name => ({ id: uid(), name, done: '', estH: '', needleMm: '', parts: [], mode: 'rows', rows: '', length: '', gid: '', stsMode: 'same', sts: '', stsA: '', stsB: '' });
 const wTplSections = k => parseSections(TEMPLATES[k] || TEMPLATES.Custom).map(s => wBlank(s.name));
 
 // ---------- views ----------
@@ -106,6 +108,7 @@ function wizDetails(d) {
     return `<div class="card wz-card"><h2>${esc(s.name || 'Section')}</h2>${gsel}
       ${s.mode === 'steps' ? '' : ''}<label class="field"><span>Rows already finished (optional — for a project you've started)</span><input data-wp="sections.${i}.done" type="number" inputmode="numeric" min="0" value="${esc(s.done)}" placeholder="e.g. 24"></label>
       <label class="field"><span>Needles (mm, optional)</span><input data-wp="sections.${i}.needleMm" type="number" inputmode="decimal" step="any" min="0" list="wz-mm" value="${esc(s.needleMm)}" placeholder="e.g. 4.5"></label>
+      <label class="field"><span>Time estimate (hours, optional — used for the pace estimate only when this section has no row count)</span><input data-wp="sections.${i}.estH" type="number" inputmode="decimal" step="any" min="0" value="${esc(s.estH)}" placeholder="e.g. 6"></label>
       <div class="field"><span>Measured by</span>${wSeg(`sections.${i}.mode`, s.mode, [['rows', 'Rows'], ['length', 'Length'], ['steps', 'Rows + length']])}</div>${size}
       <div class="field"><span>Stitch count</span>${wSeg(`sections.${i}.stsMode`, s.stsMode, [['same', 'Stays the same'], ['change', 'Inc. / dec.']])}</div>${sts}</div>`;
   }).join('');
@@ -170,7 +173,7 @@ function wizSave() {
   p.sections = d.sections.filter(s => s.name.trim()).map(s => ({
     ...(oldSecs.find(o => o.id === s.id) || {}), // keep what the Details page stored (yarn used, needles)
     id: s.id, name: s.name.trim(), target: wTarget(d, s), sts: wAvgSts(s), mode: s.mode, rows: Math.round(wNum(s.rows)), length: wNum(s.length), gid: wGauge(d, s) ? wGauge(d, s).id : '',
-    stsMode: s.stsMode, stsA: wNum(s.stsA), stsB: wNum(s.stsB), needleId: needleFor(s.needleMm),
+    stsMode: s.stsMode, stsA: wNum(s.stsA), stsB: wNum(s.stsB), needleId: needleFor(s.needleMm), estH: wNum(s.estH) || 0,
     parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '' })) : []
   }));
   const yids = new Set(p.yarns.map(y => y.id)), nids = new Set(p.needles.map(n => n.id));

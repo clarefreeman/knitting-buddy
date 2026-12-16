@@ -23,7 +23,7 @@ function infoCountdown(p) {
   const left = Math.round((fb - iToday()) / 864e5), st = stats(p);
   if (left < 0) return `${-left} day${left === -1 ? '' : 's'} past the finish-by date.`;
   if (left === 0) return 'Due today.';
-  const need = st.targetRows && !st.missing && st.pct < 1 ? st.remaining / left : 0;
+  const need = (st.targetRows || st.manual) && !st.missing && (st.pct < 1 || st.manual) && st.remaining > 0 ? st.remaining / left : 0;
   return `${left} day${left === 1 ? '' : 's'} left${need ? ` — about ${fmtDur(need)} of knitting a day at your pace.` : '.'}`;
 }
 // pattern gauge vs your own swatch
