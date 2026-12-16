@@ -76,6 +76,10 @@ const actions = {
   'active-media': () => { if (!S.active) return; openDialog(`<h2>What's on?</h2>${mediaField(S.active.media)}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="active-media-save">Save</button></div>`); },
   'active-media-save': () => { if (!S.active) return closeDialog(); const m = mediaFromDialog(); if (m) S.active.media = m; else delete S.active.media; save(); closeDialog(); render(); },
+  'sec-note': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return;
+    openDialog(`<h2>Notes · ${esc(s.name)}</h2><label class="field"><span>Stitch counts, reminders, pattern changes…</span><textarea id="sn-text" rows="7" placeholder="e.g. Dec every 4th row. Switch to 3.5 mm after the ribbing.">${esc(s.note || '')}</textarea></label>
+    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="sec-note-save" data-pid="${p.id}" data-id="${s.id}">Save</button></div>`); setTimeout(() => { const a = $('#sn-text'); if (a) a.focus(); }, 50); },
+  'sec-note-save': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return closeDialog(); const v = $('#sn-text').value.trim(); if (v) s.note = v; else delete s.note; save(); closeDialog(); render(); },
   'media-edit': t => mediaEditDialog(t.dataset.id),
   'media-save': t => mediaSave(t.dataset.id),
   'media-delete': t => mediaDelete(t.dataset.id),

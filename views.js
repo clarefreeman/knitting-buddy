@@ -161,6 +161,7 @@ function projectView(p) {
       <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
       <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
+      ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><small>Edit note</small>` : '+ Add a note for this section'}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
       <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
       ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`

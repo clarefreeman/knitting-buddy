@@ -302,3 +302,8 @@ dialog .wp-sticky { background: #fff; }
 .tabs.wz button.go { flex: 2; background: var(--action); border-color: var(--action); color: #fff; font-weight: 600; }
 
 .media-line { display: block; margin: 0 auto 14px; font-size: 15px; text-align: center; }
+
+.secnote { display: block; width: 100%; margin: 0 0 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 14px; background: none; text-align: left; font: 500 15px var(--sans); color: var(--muted); }
+.secnote.has { border-style: solid; background: #f7f2e8; color: var(--ink); }
+.secnote .note-text { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; font-weight: 400; line-height: 1.45; }
+.secnote small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
