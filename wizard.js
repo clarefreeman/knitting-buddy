@@ -18,6 +18,7 @@ const wTarget = (d, s) => (s.mode === 'steps' ? (s.parts || []).reduce((a, pt) =
 const wAvgSts = s => (s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? Math.round((wNum(s.stsA) + wNum(s.stsB)) / 2) : Math.round(wNum(s.sts)));
 
 let WZ_SEED = null;
+const DRAFT_TPL = 'From your draft';
 function wizInit(key) {
   const p = key === 'new' ? null : getProject(key);
   if (key !== 'new' && !p) { location.hash = '#/'; return; }
@@ -31,7 +32,7 @@ function wizInit(key) {
       stsMode: s.stsMode || (s.stsA && s.stsB ? 'change' : 'same'), sts: s.sts || '', stsA: s.stsA || '', stsB: s.stsB || ''
     }))
   } : { name: '', status: 'planned', unit: 'cm', est: '', basis: 'post', tpl, gauges: [], pg: { s: '', r: '', note: '' }, size: '', sizeIdx: '', yarns: [], needles: [], pats: [], removed: [], sections: wTplSections(tpl) };
-  if (key === 'new' && WZ_SEED) { Object.assign(d, WZ_SEED); WZ_SEED = null; }
+  if (key === 'new' && WZ_SEED) { Object.assign(d, WZ_SEED, { tpl: DRAFT_TPL }); d.seedSecs = JSON.parse(JSON.stringify(d.sections)); WZ_SEED = null; }
   if (!d.gauges.length) d.gauges.push(newGauge('Stockinette'));
   WZ = { key, step: 0, d };
 }
@@ -43,7 +44,7 @@ const wf = (label, path, val, o = {}) => `<label class="field"><span>${label}</s
 const wSeg = (path, cur, opts) => `<div class="seg wz-seg">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-w="set" data-p="${path}" data-v="${v}">${l}</button>`).join('')}</div>`;
 
 function wizBasics(d) {
-  const tpl = Object.keys(TEMPLATES).map(k => `<option ${d.tpl === k ? 'selected' : ''}>${k}</option>`).join('');
+  const tpl = [...(d.seedSecs ? [DRAFT_TPL] : []), ...Object.keys(TEMPLATES)].map(k => `<option ${d.tpl === k ? 'selected' : ''}>${k}</option>`).join('');
   return `<p class="wz-sub">Let's name it and pick your units. Everything after this is optional — skip anything you don't know yet.</p>
     <div class="card">${wf('Name', 'name', d.name, { ph: 'e.g. Autumn Raglan' })}
     ${WZ.key === 'new' ? `<label class="field"><span>Start from</span><select data-wsel="tpl">${tpl}</select></label>` : ''}
@@ -190,7 +191,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (!WZ) return;
-  if (e.target.dataset.wsel === 'tpl') { WZ.d.tpl = e.target.value; WZ.d.sections = wTplSections(e.target.value); return; }
+  if (e.target.dataset.wsel === 'tpl') {
+    const v = e.target.value, d = WZ.d;
+    if (v === DRAFT_TPL) { d.sections = JSON.parse(JSON.stringify(d.seedSecs)); d.tpl = v; return; }
+    if (d.tpl === DRAFT_TPL && !confirm('Replace the sections from your draft with this template? You can switch back to "From your draft" afterwards.')) { e.target.value = d.tpl; return; }
+    d.tpl = v; d.sections = wTplSections(v); return;
+  }
   if (e.target.dataset.wr) { wSet(e.target.dataset.wp, e.target.value); wizRender(); }
 });
 document.addEventListener('click', e => {

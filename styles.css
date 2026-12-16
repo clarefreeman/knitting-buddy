@@ -272,3 +272,8 @@ dialog .wp-sticky { background: #fff; }
 
 .pace-note { margin: 12px 0 6px; line-height: 1.4; }
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--action); text-decoration: underline; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font: 500 14px var(--sans); color: var(--ink); text-align: left; }
+.chip small { color: var(--muted); font-size: 12px; margin-left: 4px; }
+.chip:active { background: #f3eee3; }

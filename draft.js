@@ -266,6 +266,28 @@ function draftSaveAsProject() {
   location.hash = '#/setup/new';
 }
 
+// stitch counts from the current draft that are worth spreading evenly: [label, from, to]
+function evenPresets(d) {
+  const out = [];
+  if (isSock(d)) {
+    const k = sockGeo(d);
+    // a one-round change to fit a stitch pattern repeat
+    [6, 8, 10, 12].forEach(m => { const t = rMult(k.S, m); if (t !== k.S && t >= 8) out.push([`Fit a ${m}-stitch repeat`, k.S, t]); });
+    return out;
+  }
+  const g = d.gs / (d.unit === 'cm' ? 10 : 4);
+  const body = rMult(2 * d.chest * g, 4), cuff = rEven(2 * d.cuff * g), arm = rEven(2 * d.arm * g), neck = rMult(2 * d.neck * g, 4);
+  const u = rEven(d.under * g), totalEnd = body - 2 * u + 2 * (arm - u);
+  if (d.construction === 'circ-td') {
+    const t = draftPlan(d).out.find(s => s.table);
+    if (t) t.table.forEach(r => out.push([`Yoke increase round ${r[0]}`, r[2], r[3]]));
+  } else if (d.construction !== 'drop') out.push([d.construction === 'bu' ? 'Yoke end → neck' : 'Neck → yoke end', d.construction === 'bu' ? totalEnd : neck, d.construction === 'bu' ? neck : totalEnd]);
+  out.push(['Cuff → upper arm', cuff, arm]);
+  return out;
+}
+function evenPresetsHTML(d) {
+  return `<div class="label" style="margin-bottom:8px">From your draft — tap to fill in:</div><div class="chips">${evenPresets(d).map(([l, a, b]) => `<button class="chip" data-act="even-fill" data-a="${a}" data-b="${b}">${esc(l)} <small>${a} → ${b}</small></button>`).join('')}</div>`;
+}
 function evenOutputHTML() {
   const d = S.draft;
   return `<div style="margin-top:6px">${esc(evenSpread(+d.evenFrom, +d.evenTo))}</div>`;
@@ -287,6 +309,6 @@ function draftView() {
     <div id="draft-out">${draftOutputHTML()}</div>
     <div class="card"><button class="tap" style="font-size:20px;padding:16px" data-act="draft-save">Save as project</button><div class="label" style="margin-top:10px">Opens the setup with these sections, row counts and your gauge filled in. Check it over, add yarn and needles, then save.</div></div>
     <div class="eyebrow">Even increase / decrease</div>
-    <div class="card"><div class="two"><label class="field"><span>Stitches now</span><input type="number" data-draft="evenFrom" value="${d.evenFrom}"></label><label class="field"><span>Stitches wanted</span><input type="number" data-draft="evenTo" value="${d.evenTo}"></label></div>
+    <div class="card"><div id="even-presets">${evenPresetsHTML(d)}</div><div class="two"><label class="field"><span>Stitches now</span><input type="number" data-draft="evenFrom" value="${d.evenFrom}"></label><label class="field"><span>Stitches wanted</span><input type="number" data-draft="evenTo" value="${d.evenTo}"></label></div>
     <div id="even-out">${evenOutputHTML()}</div></div>`;
 }

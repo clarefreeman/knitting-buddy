@@ -71,6 +71,7 @@ const actions = {
   'delete-log': t => { const p = getProject(t.dataset.pid); p.logs = p.logs.filter(l => l.id !== t.dataset.id); save(); closeDialog(); render(); },
   'del-pattern': t => { if (confirm('Remove this pattern file from the project?')) removePattern(t.dataset.pid, t.dataset.id); },
   garment: t => { draftSetGarment(S.draft, t.dataset.g); save(); render(); },
+  'even-fill': t => { S.draft.evenFrom = +t.dataset.a; S.draft.evenTo = +t.dataset.b; save(); const y = scrollY; render(); scrollTo(0, y); },
   'draft-save': () => draftSaveAsProject(),
   unit: t => { draftSetUnit(S.draft, t.dataset.u); save(); render(); }
 };
@@ -92,7 +93,7 @@ document.addEventListener('input', e => {
   save();
   if (e.target.tagName === 'SELECT') return render();
   if (k === 'evenFrom' || k === 'evenTo') $('#even-out').innerHTML = evenOutputHTML();
-  else $('#draft-out').innerHTML = draftOutputHTML();
+  else { $('#draft-out').innerHTML = draftOutputHTML(); const ep = $('#even-presets'); if (ep) ep.innerHTML = evenPresetsHTML(S.draft); }
 });
 
 if (!S.draft) S.draft = defaultDraft();
