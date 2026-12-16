@@ -73,6 +73,9 @@ const actions = {
   'del-pattern': t => { if (confirm('Remove this pattern file from the project?')) removePattern(t.dataset.pid, t.dataset.id); },
   garment: t => { draftSetGarment(S.draft, t.dataset.g); save(); render(); },
   'even-fill': t => { S.draft.evenFrom = +t.dataset.a; S.draft.evenTo = +t.dataset.b; save(); const y = scrollY; render(); scrollTo(0, y); },
+  'active-media': () => { if (!S.active) return; openDialog(`<h2>What's on?</h2>${mediaField(S.active.media)}
+    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="active-media-save">Save</button></div>`); },
+  'active-media-save': () => { if (!S.active) return closeDialog(); const m = mediaFromDialog(); if (m) S.active.media = m; else delete S.active.media; save(); closeDialog(); render(); },
   'media-edit': t => mediaEditDialog(t.dataset.id),
   'media-save': t => mediaSave(t.dataset.id),
   'media-delete': t => mediaDelete(t.dataset.id),

@@ -28,7 +28,7 @@ function finishDialog() {
   openDialog(`<h2>Finish session</h2>
     <p class="label" style="margin-bottom:14px">${esc(s ? s.name : 'Section')} · ${fmtDur(sec)}</p>
     <label class="field"><span>Rows knitted</span><input id="f-rows" type="number" min="0" value="${a.taps.length}"></label>
-    ${mediaField('')}
+    ${mediaField(a.media)}
     <div class="btns"><button class="btn" data-act="close">Keep going</button><button class="btn dark" data-act="finish-save">Save session</button></div>
     <button class="btn danger sm" style="margin-top:10px;width:100%" data-act="discard-session">Discard</button>`);
 }
@@ -161,6 +161,7 @@ function projectView(p) {
       <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
       <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
+      ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
       <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
       ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
       : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
