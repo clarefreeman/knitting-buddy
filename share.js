@@ -1,4 +1,4 @@
-// ---------- "Sweater Unraveled" share cards (canvas, 1080x1350) ----------
+// ---------- "Unraveled" share cards (canvas, 1080x1350) ----------
 const W = 1080, H = 1350;
 const C = { bg: '#f8f4ec', card: '#ffffff', line: '#e6dfd0', ink: '#222433', muted: '#52584c', blue: '#7c94f8', green: '#367272', pill: '#fbe5b4', pillInk: '#8d4829' };
 const SERIF = `'Instrument Serif', Georgia, serif`, SANS = `'Instrument Sans', -apple-system, system-ui, sans-serif`;
@@ -80,9 +80,9 @@ async function buildSlides(p) {
 
   // 1 — total
   { const [c, x] = mk('#deddfa'); frame(x, name, 'Unraveled');
-    txt(x, 'You spent', 100, 330, 46, { font: SERIF, italic: true, color: C.muted });
+    txt(x, `Your ${ptype(p).noun} took`, 100, 330, 46, { font: SERIF, italic: true, color: C.muted });
     txt(x, fmtDur(st.totalSec), 100, 520, 230, { font: SERIF, ls: -6 });
-    txt(x, `over ${I.span} days · ${I.sessions} sessions`, 100, 628, 46, { font: SERIF, italic: true, color: C.muted });
+    txt(x, `over ${I.span} day${I.span === 1 ? '' : 's'} · ${I.sessions} session${I.sessions === 1 ? '' : 's'}`, 100, 628, 46, { font: SERIF, italic: true, color: C.muted });
     trip(x, [[fmtNum(st.totalRows), 'Rows'], [I.stitches ? fmtNum(I.stitches) : '–', 'Stitches'], [I.nDays, 'Days knit']], 700);
     ball(x, 250, 1090, 130); strand(x, 330, 1030, 640, 130, C.blue); strand(x, 330, 1075, 640, 130, '#c7d2fc', 6);
     footer(x); out.push(c); }

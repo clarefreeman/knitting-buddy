@@ -43,8 +43,29 @@ const TEMPLATES = {
   'Top-down raglan': 'Yoke, 60, 250\nBody, 140, 220\nLeft sleeve, 110, 60\nRight sleeve, 110, 60\nRibbing, 14, 220',
   'Seamless bottom-up': 'Body ribbing, 14, 220\nBody, 130, 220\nLeft sleeve, 110, 60\nRight sleeve, 110, 60\nYoke, 60, 250',
   'Flat pieces (drop shoulder)': 'Back, 160, 110\nFront, 160, 110\nLeft sleeve, 110, 60\nRight sleeve, 110, 60\nFinishing',
-  'Custom': 'Section 1, 100\nSection 2, 100'
+  'Custom': 'Section 1, 100\nSection 2, 100',
+  'Cuff-down sock': 'Cuff & leg\nHeel\nFoot\nToe',
+  'Toe-up sock': 'Toe\nFoot\nHeel\nLeg & cuff',
+  'Bottom-up hat': 'Brim\nBody\nCrown',
+  'Top-down hat': 'Crown\nBody\nBrim',
+  'Triangle shawl': 'Cast-on\nBody\nBorder\nBind-off',
+  'Scarf': 'Cast-on\nBody\nBind-off',
+  'Mittens': 'Cuff\nHand\nThumb\nTop',
+  'Blanket': 'Body\nBorder',
+  'Blank': 'Section 1\nSection 2'
 };
+// kinds of project: what it's called, in the Unraveled cards and elsewhere, and the setup templates that go with it
+const PTYPES = {
+  sweater: { name: 'Sweater', noun: 'sweater', ph: 'e.g. Autumn Raglan', tpls: ['Top-down raglan', 'Seamless bottom-up', 'Flat pieces (drop shoulder)', 'Custom'] },
+  socks: { name: 'Socks', noun: 'sock', ph: 'e.g. Cosy Socks', tpls: ['Cuff-down sock', 'Toe-up sock', 'Custom'] },
+  hat: { name: 'Hat', noun: 'hat', ph: 'e.g. Slouchy Beanie', tpls: ['Bottom-up hat', 'Top-down hat', 'Custom'] },
+  shawl: { name: 'Shawl', noun: 'shawl', ph: 'e.g. Crescent Shawl', tpls: ['Triangle shawl', 'Custom'] },
+  scarf: { name: 'Scarf', noun: 'scarf', ph: 'e.g. Garter Scarf', tpls: ['Scarf', 'Custom'] },
+  mittens: { name: 'Mittens', noun: 'mitten', ph: 'e.g. Fair Isle Mittens', tpls: ['Mittens', 'Custom'] },
+  blanket: { name: 'Blanket', noun: 'blanket', ph: 'e.g. Baby Blanket', tpls: ['Blanket', 'Custom'] },
+  other: { name: 'Something else', noun: 'project', ph: 'e.g. Market Bag', tpls: ['Blank', 'Custom'] }
+};
+const ptype = p => PTYPES[(p && p.type) || 'sweater'] || PTYPES.other;
 
 // ---------- project status ----------
 const STATUSES = [['planned', 'Planned', 'gray'], ['progress', 'In progress', ''], ['hold', 'On hold', 'blue'], ['finished', 'Finished', 'green'], ['frogged', 'Frogged', 'pink']];

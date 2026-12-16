@@ -24,14 +24,14 @@ function wizInit(key) {
   if (key !== 'new' && !p) { location.hash = '#/'; return; }
   const tpl = 'Top-down raglan';
   const d = p ? {
-    name: p.name, status: projStatus(p), unit: p.unit || 'cm', est: p.estHours || '', basis: p.gaugeBasis || 'post', tpl: '',
+    name: p.name, type: p.type || 'sweater', status: projStatus(p), unit: p.unit || 'cm', est: p.estHours || '', basis: p.gaugeBasis || 'post', tpl: '',
     gauges: JSON.parse(JSON.stringify(p.gauges || [])), pg: { s: '', r: '', note: '', ...(p.patternGauge || {}) }, size: p.size || '', sizeIdx: p.sizeIdx != null ? p.sizeIdx + 1 : '', yarns: JSON.parse(JSON.stringify(p.yarns || [])), needles: JSON.parse(JSON.stringify(p.needles || [])), pats: (p.patterns || []).map(x => ({ id: x.id, name: x.name, type: x.type, pages: x.pages || 1, sp: JSON.parse(JSON.stringify(x.sp || {})) })), removed: [],
     sections: p.sections.map(s => ({
       done: '', kind: s.kind || '', work: s.work || '', estH: s.estH || '', needleMm: ((p.needles || []).find(n => n.id === s.needleId) || {}).mm || '', parts: JSON.parse(JSON.stringify(s.parts || [])),
       id: s.id, name: s.name, mode: s.mode || 'rows', rows: s.mode === 'length' ? (s.rows || '') : (s.target || ''), length: s.length || '', gid: s.gid || '',
       stsMode: s.stsMode || (s.stsA && s.stsB ? 'change' : 'same'), sts: s.sts || '', stsA: s.stsA || '', stsB: s.stsB || ''
     }))
-  } : { name: '', status: 'planned', unit: 'cm', est: '', basis: 'post', tpl, gauges: [], pg: { s: '', r: '', note: '' }, size: '', sizeIdx: '', yarns: [], needles: [], pats: [], removed: [], sections: wTplSections(tpl) };
+  } : { name: '', type: 'sweater', status: 'planned', unit: 'cm', est: '', basis: 'post', tpl, gauges: [], pg: { s: '', r: '', note: '' }, size: '', sizeIdx: '', yarns: [], needles: [], pats: [], removed: [], sections: wTplSections(tpl) };
   if (key === 'new' && WZ_SEED) { Object.assign(d, WZ_SEED, { tpl: DRAFT_TPL }); d.seedSecs = JSON.parse(JSON.stringify(d.sections)); WZ_SEED = null; }
   if (!d.gauges.length) d.gauges.push(newGauge('Stockinette'));
   WZ = { key, step: 0, d };
@@ -44,9 +44,11 @@ const wf = (label, path, val, o = {}) => `<label class="field"><span>${label}</s
 const wSeg = (path, cur, opts) => `<div class="seg wz-seg">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-w="set" data-p="${path}" data-v="${v}">${l}</button>`).join('')}</div>`;
 
 function wizBasics(d) {
-  const tpl = [...(d.seedSecs ? [DRAFT_TPL] : []), ...Object.keys(TEMPLATES)].map(k => `<option ${d.tpl === k ? 'selected' : ''}>${k}</option>`).join('');
+  const T = PTYPES[d.type] || PTYPES.sweater;
+  const tpl = [...(d.seedSecs ? [DRAFT_TPL] : []), ...T.tpls].map(k => `<option ${d.tpl === k ? 'selected' : ''}>${k}</option>`).join('');
   return `<p class="wz-sub">Let's name it and pick your units. Everything after this is optional — skip anything you don't know yet.</p>
-    <div class="card">${wf('Name', 'name', d.name, { ph: 'e.g. Autumn Raglan' })}
+    <div class="card"><label class="field"><span>What are you making?</span><select data-wsel="type">${Object.entries(PTYPES).map(([k, v]) => `<option value="${k}" ${d.type === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>
+    ${wf('Name', 'name', d.name, { ph: T.ph })}
     ${WZ.key === 'new' ? `<label class="field"><span>Start from</span><select data-wsel="tpl">${tpl}</select></label>` : ''}
     <label class="field"><span>Status</span><select data-wp="status">${STATUSES.map(s => `<option value="${s[0]}" ${d.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></label>
     <div class="field"><span>Units</span>${wSeg('unit', d.unit, [['cm', 'Centimetres'], ['in', 'Inches']])}</div>
@@ -79,7 +81,7 @@ function wizGauge(d) {
   const patCard = `<div class="card wz-card"><h2>Pattern gauge</h2><div class="label" style="margin-bottom:10px">What the pattern asks for, over ${L} ${u}. Just for comparing with your swatch.</div>
     <div class="two">${wf(`Stitches / ${L} ${u}`, 'pg.s', pg.s, { num: true })}${wf(`Rows / ${L} ${u}`, 'pg.r', pg.r, { num: true })}</div>
     ${wf('Over (optional)', 'pg.note', pg.note, { ph: 'e.g. stockinette in the round, blocked' })}<div class="wz-hint" data-hint="pg" style="margin-bottom:0">${esc(cmp)}</div></div>`;
-  return `<p class="wz-sub">Enter the pattern's gauge, then measure a swatch over ${L} ${u}. Add a gauge for each kind of fabric in the sweater — they can differ a lot.</p>
+  return `<p class="wz-sub">Enter the pattern's gauge, then measure a swatch over ${L} ${u}. Add a gauge for each kind of fabric in the ${ptype({ type: d.type }).noun} — they can differ a lot.</p>
     <div class="field"><span>Which measurement should the estimates use?</span>${wSeg('basis', d.basis, [['post', 'After blocking'], ['pre', 'Before blocking']])}</div>
     ${patCard}<div class="eyebrow">Your gauge</div>${cards}<div class="eyebrow">Add another gauge</div><div class="wz-chips">${GTYPES.map(t => `<button class="btn sm" data-w="addgauge" data-v="${t}">+ ${t}</button>`).join('')}</div>`;
 }
@@ -173,7 +175,7 @@ function wSet(path, val) { const k = path.split('.'); let o = WZ.d; for (let i =
 function wizSave() {
   const d = WZ.d, isNew = WZ.key === 'new';
   const p = isNew ? { id: uid(), created: Date.now(), logs: [], sections: [] } : getProject(WZ.key);
-  p.name = d.name.trim() || 'Untitled sweater'; p.status = d.status; p.unit = d.unit; p.estHours = wNum(d.est); p.gaugeBasis = d.basis;
+  p.type = d.type || 'sweater'; p.name = d.name.trim() || 'Untitled ' + ptype(p).noun; p.status = d.status; p.unit = d.unit; p.estHours = wNum(d.est); p.gaugeBasis = d.basis;
   p.gauges = d.gauges.map(g => ({ id: g.id, name: g.name.trim() || g.type, type: g.type, pre: { s: wNum(g.pre.s), r: wNum(g.pre.r) }, post: { s: wNum(g.post.s), r: wNum(g.post.r) } }));
   p.size = d.size.trim(); p.sizeIdx = wNum(d.sizeIdx) ? Math.max(0, Math.round(wNum(d.sizeIdx)) - 1) : undefined; if (p.sizeIdx === undefined) delete p.sizeIdx;
   p.yarns = d.yarns.filter(y => (y.name || '').trim() || wNum(y.skein) || wNum(y.yds)).map(y => ({ ...y, name: (y.name || '').trim() }));
@@ -201,6 +203,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (!WZ) return;
+  if (e.target.dataset.wsel === 'type') {
+    const d = WZ.d; d.type = e.target.value;
+    if (WZ.key === 'new' && d.tpl !== DRAFT_TPL) { d.tpl = PTYPES[d.type].tpls[0]; d.sections = wTplSections(d.tpl); }
+    return wizRender();
+  }
   if (e.target.dataset.wsel === 'tpl') {
     const v = e.target.value, d = WZ.d;
     if (v === DRAFT_TPL) { d.sections = JSON.parse(JSON.stringify(d.seedSecs)); d.tpl = v; return; }

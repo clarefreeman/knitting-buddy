@@ -109,7 +109,7 @@ function homeView() {
   const card = p => {
     const s = stats(p), cur = s.per.find(x => x.s.target && x.left > 0);
     return `<a class="card" href="#/p/${p.id}" style="display:block">
-      <div class="head-row"><div><h2>${esc(p.name)}</h2><div class="sub">${cur ? esc(cur.s.name) + ' · ' : ''}${Math.round(s.pct * 100)}% of rows</div></div>${statusPill(p)}</div>
+      <div class="head-row"><div><h2>${esc(p.name)}</h2><div class="sub">${p.type && p.type !== 'sweater' ? esc(ptype(p).name) + ' · ' : ''}${cur ? esc(cur.s.name) + ' · ' : ''}${Math.round(s.pct * 100)}% of rows</div></div>${statusPill(p)}</div>
       <div class="trip"><div><b>${fmtDur(s.totalSec)}</b><span>Time</span></div><div><b>${fmtNum(s.totalRows)}</b><span>Rows</span></div><div><b>${s.avg ? fmtDur(s.avg) : '–'}</b><span>Avg row</span></div></div>
       <div class="bar"><i style="width:${s.pct * 100}%"></i></div></a>`;
   };
@@ -187,7 +187,7 @@ function projectView(p) {
 
     <div class="eyebrow" id="pj-sessions">Sessions</div>
     <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
-    <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">Sweater unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
+    <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">${ptype(p).noun[0].toUpperCase() + ptype(p).noun.slice(1)} unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
     <button class="btn danger sm" style="width:100%;margin-bottom:28px" data-act="delete-project" data-id="${p.id}">Delete project</button>`;
 }
 
