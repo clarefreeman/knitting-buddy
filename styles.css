@@ -284,3 +284,19 @@ dialog .wp-sticky { background: #fff; }
 .kinds .kind > b { white-space: nowrap; font-weight: 500; }
 .kinds .kind.all > div > b { font: 400 20px var(--serif, 'Instrument Serif', serif); }
 .kinds .kind span.label { display: block; }
+
+.chip.on { background: var(--action); border-color: var(--action); color: #fff; }
+.chip.on small { color: rgba(255,255,255,.7); }
+.m-chips { margin: 10px 0 0; }
+.mediaf .chips { margin-bottom: 0; }
+#m-type { margin-top: 12px; }
+#m-type[hidden] { display: none; }
+.kinds .kind.linkrow { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.kinds .kind.linkrow:first-child { border-top: 0; }
+
+/* setup bar */
+.tabs.wz { gap: 8px; padding-left: 12px; padding-right: 12px; }
+.tabs.wz .cancel-tab { flex: 0 0 auto; max-width: none; padding: 11px 6px; color: var(--muted); font: 500 14px var(--sans); }
+.tabs.wz button { max-width: none; font-size: 15px; padding: 11px 0; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.tabs.wz button:disabled { opacity: .4; }
+.tabs.wz button.go { flex: 2; background: var(--action); border-color: var(--action); color: #fff; font-weight: 600; }

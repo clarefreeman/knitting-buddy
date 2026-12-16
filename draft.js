@@ -262,7 +262,7 @@ function draftSections(d) {
 function draftSaveAsProject() {
   const d = S.draft, u = d.unit;
   const gauge = { ...newGauge('Stockinette'), post: { s: String(d.gs), r: String(d.gr) }, pre: { s: '', r: '' } };
-  WZ_SEED = { name: isSock(d) ? (d.construction === 'sock-tu' ? 'Sock (toe-up)' : 'Sock (cuff-down)') : CONSTR[d.construction] + ' sweater', unit: u, gauges: [gauge], basis: 'post', sections: draftSections(d) };
+  WZ_SEED = { name: isSock(d) ? (d.construction === 'sock-tu' ? 'Sock (toe-up)' : 'Sock (cuff-down)') : CONSTR[d.construction] + ' sweater', unit: u, gauges: [gauge], basis: 'post', sections: draftSections(d).map(s => ({ ...s, work: isSock(d) ? (s.name === 'Heel' && d.construction !== 'sock-cd-after' ? 'flat' : 'round') : d.construction === 'drop' ? 'flat' : 'round' })) };
   location.hash = '#/setup/new';
 }
 

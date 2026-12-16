@@ -157,6 +157,25 @@ async function buildSlides(p) {
       footer(x); out.push(c);
     }
   }
+  // 6 — what kept you company (only when sessions were paired with something)
+  if (typeof mediaStats === 'function') {
+    const arr = p.logs.filter(l => l.src !== 'set').map(l => ({ l, s: p.sections.find(s => s.id === l.sid) })).filter(x => x.s), M = mediaStats(arr);
+    if (M.items.length) {
+      const [c, x] = mk('#e3d4f2'); frame(x, 'Good company', null);
+      const top = M.items[0], nm = top.m.name.length > 28 ? top.m.name.slice(0, 27) + '…' : top.m.name, fs = nm.length > 18 ? 84 : nm.length > 11 ? 116 : 150;
+      txt(x, 'Most time with', 100, 330, 46, { font: SERIF, italic: true, color: C.muted });
+      txt(x, nm, 100, 330 + fs + 30, fs, { font: SERIF, ls: -3 });
+      txt(x, `${fmtDur(top.sec)} · ${top.sessions} session${top.sessions === 1 ? '' : 's'} · ${mediaTypeName(top.m.type).toLowerCase()}`, 100, 330 + fs + 100, 40, { font: SERIF, italic: true, color: C.muted });
+      M.items.slice(1, 4).forEach((e, i) => {
+        const Y = 720 + i * 92; x.fillStyle = PALETTE[(i + 1) % PALETTE.length]; x.beginPath(); x.arc(116, Y + 14, 12, 0, 7); x.fill();
+        txt(x, e.m.name.length > 24 ? e.m.name.slice(0, 23) + '…' : e.m.name, 150, Y + 28, 44, { font: SERIF, ls: -1 });
+        txt(x, fmtDur(e.sec), W - 100, Y + 28, 40, { align: 'right', ls: -1 });
+      });
+      const rows = [['Knitting with something on', M.tot ? Math.round(M.withSec / M.tot * 100) + '%' : '–'], M.fast ? ['Fastest with', (M.fast.m.name.length > 16 ? M.fast.m.name.slice(0, 15) + '…' : M.fast.m.name)] : ['Different titles', String(M.items.length)]];
+      rows.forEach((r, i) => { const Y = 1040 + i * 110; x.fillStyle = C.line; x.fillRect(100, Y - 40, W - 200, 2); txt(x, r[0], 100, Y + 28, 32, { color: C.muted, weight: 400 }); txt(x, r[1], W - 100, Y + 28, 44, { font: SERIF, align: 'right' }); });
+      footer(x); out.push(c);
+    }
+  }
   return out;
 }
 

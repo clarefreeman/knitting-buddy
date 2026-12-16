@@ -28,16 +28,17 @@ function finishDialog() {
   openDialog(`<h2>Finish session</h2>
     <p class="label" style="margin-bottom:14px">${esc(s ? s.name : 'Section')} · ${fmtDur(sec)}</p>
     <label class="field"><span>Rows knitted</span><input id="f-rows" type="number" min="0" value="${a.taps.length}"></label>
+    ${mediaField('')}
     <div class="btns"><button class="btn" data-act="close">Keep going</button><button class="btn dark" data-act="finish-save">Save session</button></div>
     <button class="btn danger sm" style="margin-top:10px;width:100%" data-act="discard-session">Discard</button>`);
 }
-function saveActive(rowsOverride) {
+function saveActive(rowsOverride, media) {
   const a = S.active; if (!a) return;
   const p = getProject(a.pid); const sec = Math.round(elapsed(a));
   const rows = rowsOverride ?? a.taps.length;
   if (sec > 0 || rows > 0) {
     const rt = a.taps.map((t, i) => Math.round(t - (a.taps[i - 1] || 0)));
-    p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec, rows, src: a.taps.length ? 'taps' : 'timer', rt });
+    p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec, rows, src: a.taps.length ? 'taps' : 'timer', rt, ...(media ? { media } : {}) });
   }
   S.active = null; save(); keepAwake(false);
 }
@@ -93,6 +94,7 @@ function logDialog(p, logId) {
     <label class="field"><span>When</span><input id="l-when" type="datetime-local" value="${dt.toISOString().slice(0, 16)}"></label>
     <div class="two"><label class="field"><span>Minutes</span><input id="l-min" type="number" min="0" step="1" value="${l ? Math.round(l.sec / 60) : ''}"></label>
     <label class="field"><span>Rows</span><input id="l-rows" type="number" min="0" value="${l ? l.rows : ''}"></label></div>
+    ${mediaField(l && l.media)}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="save-log" data-pid="${p.id}" data-id="${l ? l.id : ''}">Save</button></div>
     ${l ? `<button class="btn danger sm" style="margin-top:10px;width:100%" data-act="delete-log" data-pid="${p.id}" data-id="${l.id}">Delete entry</button>` : ''}`);
 }
@@ -145,7 +147,7 @@ function projectView(p) {
   }).join('');
   const logs = [...p.logs].sort((m, n) => n.start - m.start).slice(0, 30).map(l => {
     const s = p.sections.find(x => x.id === l.sid);
-    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.src === 'manual' ? ' · manual' : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
+    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
   }).join('');
   const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.round(st.pct * 100)}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
   return `<a class="back" href="#/">‹ Projects</a>

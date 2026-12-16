@@ -72,11 +72,18 @@ function kindSummary(arr) {
   const rows = [...KINDS.map(k => k[0]), ''].map(k => fin(grp[k])).filter(g => g && (g.rows || g.sec));
   return { all, rows, anySet: rows.some(g => g.k) };
 }
+// flat vs in the round: a second per-section setting. KW is the filter chosen on the breakdown cards.
+let KW = 'all';
+const WORK = [['flat', 'Flat'], ['round', 'In the round']];
 function kindHTML(arr, hint) {
+  const hasW = arr.some(x => x.s.work), all0 = arr;
+  if (KW !== 'all') arr = arr.filter(x => x.s.work === KW);
+  const seg = hasW ? `<div class="seg" style="margin-bottom:14px">${[['all', 'All'], ...WORK].map(([v, l]) => `<button class="${KW === v ? 'on' : ''}" data-kw="${v}">${l}</button>`).join('')}</div>` : '';
+  if (hasW && !arr.length) return seg + `<div class="label">Nothing logged ${KW === 'flat' ? 'flat' : 'in the round'} yet.</div>`;
   const ks = kindSummary(arr); if (!ks.all) return '';
-  if (!ks.anySet) return `<div class="label">${hint}</div>`;
+  if (!ks.anySet) return seg + `<div class="label">${hint}</div>`;
   const mx = Math.max(1, ...ks.rows.map(g => g.avg));
-  return `<div class="kinds"><div class="kind all"><div><b>Overall</b><span class="label">${fmtNum(ks.all.rows)} rows · ${fmtDur(ks.all.sec)}</span></div><b>${ks.all.avg ? fmtDur(ks.all.avg) + '/row' : '–'}</b></div>
+  return seg + `<div class="kinds"><div class="kind all"><div><b>Overall</b><span class="label">${fmtNum(ks.all.rows)} rows · ${fmtDur(ks.all.sec)}</span></div><b>${ks.all.avg ? fmtDur(ks.all.avg) + '/row' : '–'}</b></div>
     ${ks.rows.map(g => `<div class="kind"><div><b>${kindName(g.k)}</b><span class="label">${g.k === 'cast' ? 'Not in the averages' : `${fmtNum(g.rows)} rows · ${fmtDur(g.sec)}${g.perSt ? ' · ' + (g.perSt).toFixed(2) + ' s/st' : ''}`}</span>${g.k === 'cast' ? '' : `<div class="bar" style="margin-top:6px"><i style="width:${g.avg / mx * 100}%"></i></div>`}</div><b>${g.k === 'cast' ? fmtDur(g.sec) : g.avg ? fmtDur(g.avg) + '/row' : '–'}</b></div>`).join('')}</div>`;
 }
 

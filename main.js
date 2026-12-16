@@ -55,7 +55,7 @@ const actions = {
   undo: () => { if (S.active) { S.active.taps.pop(); save(); render(); } },
   toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); render(); },
   finish: finishDialog,
-  'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt($('#f-rows').value) || 0); closeDialog(); render(); },
+  'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt($('#f-rows').value) || 0, mediaFromDialog()); closeDialog(); render(); },
   'discard-session': () => { if (confirm('Discard this session?')) { S.active = null; save(); keepAwake(false); closeDialog(); render(); } },
   'set-row': t => setRowDialog(getProject(t.dataset.pid)),
   'save-setrow': t => { const p = getProject(t.dataset.pid), n = parseInt($('#sr-n').value); if (isNaN(n) || n < 0) return; if (setRowsDone(p, $('#sr-sid').value, n)) bumpStatus(p); save(); closeDialog(); render(); },
@@ -64,14 +64,18 @@ const actions = {
   'save-log': t => {
     const p = getProject(t.dataset.pid); const when = new Date($('#l-when').value);
     const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 };
-    if (t.dataset.id) Object.assign(p.logs.find(l => l.id === t.dataset.id), data);
-    else { p.logs.push({ id: uid(), src: 'manual', ...data }); bumpStatus(p); }
+    const media = mediaFromDialog();
+    if (t.dataset.id) { const lg = p.logs.find(l => l.id === t.dataset.id); Object.assign(lg, data); if (media) lg.media = media; else delete lg.media; }
+    else { p.logs.push({ id: uid(), src: 'manual', ...data, ...(media ? { media } : {}) }); bumpStatus(p); }
     save(); closeDialog(); render();
   },
   'delete-log': t => { const p = getProject(t.dataset.pid); p.logs = p.logs.filter(l => l.id !== t.dataset.id); save(); closeDialog(); render(); },
   'del-pattern': t => { if (confirm('Remove this pattern file from the project?')) removePattern(t.dataset.pid, t.dataset.id); },
   garment: t => { draftSetGarment(S.draft, t.dataset.g); save(); render(); },
   'even-fill': t => { S.draft.evenFrom = +t.dataset.a; S.draft.evenTo = +t.dataset.b; save(); const y = scrollY; render(); scrollTo(0, y); },
+  'media-edit': t => mediaEditDialog(t.dataset.id),
+  'media-save': t => mediaSave(t.dataset.id),
+  'media-delete': t => mediaDelete(t.dataset.id),
   'draft-save': () => draftSaveAsProject(),
   unit: t => { draftSetUnit(S.draft, t.dataset.u); save(); render(); }
 };
@@ -106,10 +110,10 @@ document.addEventListener('change', e => { if (e.target.id === 'sr-sid') { const
 // ---------- bottom bar: app tabs, or shortcuts when a project is open ----------
 const PJ_TABS = [['pj-knit', 'Knit'], ['pj-patterns', 'Patterns'], ['pj-charts', 'Charts'], ['pj-details', 'Details'], ['pj-sessions', 'Sessions']];
 function renderTabs(a, p) {
-  const nav = $('.tabs'), mode = a === 'p' && p ? 'project' : 'app';
+  const nav = $('.tabs'), mode = a === 'setup' ? 'setup' : a === 'p' && p ? 'project' : 'app';
   if (nav.dataset.mode !== mode) {
-    nav.dataset.mode = mode; nav.classList.toggle('pj', mode === 'project');
-    nav.innerHTML = mode === 'project'
+    nav.dataset.mode = mode; nav.className = 'tabs' + (mode === 'project' ? ' pj' : '');
+    nav.innerHTML = mode === 'setup' ? '' : mode === 'project'
       ? '<a href="#/" class="back-tab" aria-label="All projects">‹</a>' + PJ_TABS.map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')
       : '<a href="#/" data-tab="home">Projects</a><a href="#/stats" data-tab="stats">Stats</a><a href="#/draft" data-tab="draft">Draft</a>';
   }
@@ -131,3 +135,5 @@ document.addEventListener('click', e => {
   scrollTo({ top, behavior: 'smooth' });
 });
 render();
+
+document.addEventListener('click', e => { const b = e.target.closest('[data-kw]'); if (!b) return; KW = b.dataset.kw; const y = scrollY; render(); scrollTo(0, y); });
