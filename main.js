@@ -10,6 +10,7 @@ function render() {
   else if (a === 'chart' && p && (p.charts || []).find(x => x.id === c)) { chartView(p, p.charts.find(x => x.id === c)); }
   else if (a === 'pattern' && p && (p.patterns || []).find(x => x.id === c)) { patternView(p, p.patterns.find(x => x.id === c)); }
   else if (a === 'info' && p) el.innerHTML = infoView(p);
+  else if (a === 'notes' && p) el.innerHTML = notesView(p);
   else if (a === 'stats') el.innerHTML = statsView();
   else if (a === 'setup') wizView(b || 'new');
   else if (a === 'draft') el.innerHTML = draftView();
@@ -80,6 +81,7 @@ const actions = {
     openDialog(`<h2>Notes · ${esc(s.name)}</h2><label class="field"><span>Stitch counts, reminders, pattern changes…</span><textarea id="sn-text" rows="7" placeholder="e.g. Dec every 4th row. Switch to 3.5 mm after the ribbing.">${esc(s.note || '')}</textarea></label>
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="sec-note-save" data-pid="${p.id}" data-id="${s.id}">Save</button></div>`); setTimeout(() => { const a = $('#sn-text'); if (a) a.focus(); }, 50); },
   'sec-note-save': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return closeDialog(); const v = $('#sn-text').value.trim(); if (v) s.note = v; else delete s.note; save(); closeDialog(); render(); },
+  'print-notes': () => window.print(),
   'media-edit': t => mediaEditDialog(t.dataset.id),
   'media-save': t => mediaSave(t.dataset.id),
   'media-delete': t => mediaDelete(t.dataset.id),

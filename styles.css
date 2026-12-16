@@ -307,3 +307,36 @@ dialog .wp-sticky { background: #fff; }
 .secnote.has { border-style: solid; background: #f7f2e8; color: var(--ink); }
 .secnote .note-text { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; font-weight: 400; line-height: 1.45; }
 .secnote small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+
+/* printable notes */
+.np-opt { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 16px; }
+.np-opt input { width: 20px; height: 20px; accent-color: var(--action); }
+.np-page { background: #fff; color: #000; border: 1px solid var(--line); border-radius: 12px; padding: 22px 20px; margin-bottom: 24px; font-family: 'Instrument Sans', Helvetica, Arial, sans-serif; }
+.np-title { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+.np-title h1 { font: 400 30px/1.1 'Instrument Serif', Georgia, serif; margin: 0 0 4px; }
+.np-title div { font-size: 13px; color: #333; }
+.np-details { display: grid; gap: 6px; border: 1px solid #000; padding: 10px 12px; margin-bottom: 18px; font-size: 13px; }
+.np-details > div { display: grid; grid-template-columns: 70px 1fr; gap: 8px; }
+.np-details b { font-weight: 600; }
+.np-sec { margin-bottom: 20px; break-inside: avoid; page-break-inside: avoid; }
+.np-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 8px; }
+.np-head h2 { font: 400 22px/1.1 'Instrument Serif', Georgia, serif; margin: 0; }
+.np-head span { font-size: 12px; color: #222; text-align: right; }
+.np-parts { list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
+.np-parts li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+.np-parts i { width: 13px; height: 13px; border: 1.5px solid #000; border-radius: 3px; flex: none; }
+.np-note { white-space: pre-wrap; font-size: 15px; line-height: 1.5; }
+.np-lines i { display: block; height: 26px; border-bottom: 1px solid #999; }
+.np-empty { font-size: 14px; }
+@page { size: letter; margin: 0.6in; }
+@media print {
+  html, body { background: #fff !important; }
+  .tabs, .np-controls, .back, dialog { display: none !important; }
+  main#app { padding: 0 !important; max-width: none !important; margin: 0 !important; }
+  .np-page { border: 0; border-radius: 0; padding: 0; margin: 0; }
+  .np-title h1 { font-size: 28pt; }
+  .np-head h2 { font-size: 16pt; }
+  .np-note, .np-parts { font-size: 11.5pt; }
+  .np-details, .np-head span, .np-title div { font-size: 9.5pt; }
+  .np-lines i { height: 0.3in; border-bottom: 0.5pt solid #777; }
+}

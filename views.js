@@ -189,6 +189,7 @@ function projectView(p) {
     <div class="eyebrow" id="pj-sessions">Sessions</div>
     <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
     <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">${ptype(p).noun[0].toUpperCase() + ptype(p).noun.slice(1)} unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
+    <div class="btns" style="margin-bottom:20px"><a class="btn" href="#/notes/${p.id}">Print notes</a></div>
     <button class="btn danger sm" style="width:100%;margin-bottom:28px" data-act="delete-project" data-id="${p.id}">Delete project</button>`;
 }
 

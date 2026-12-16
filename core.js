@@ -164,7 +164,21 @@ function spark(vals, color = '#367272') {
 // ---------- sample data ----------
 function makeSample() {
   const secs = parseSections(TEMPLATES['Top-down raglan']);
-  const p = { id: uid(), name: 'Autumn Raglan (sample)', created: Date.now() - 40 * 864e5, sections: secs, logs: [], estHours: 9 };
+  const p = { id: uid(), name: 'Autumn Raglan (sample)', type: 'sweater', created: Date.now() - 40 * 864e5, sections: secs, logs: [], estHours: 9, unit: 'cm', gaugeBasis: 'post', size: 'M (chest 96 cm)', sizeIdx: 2, yarnUnit: 'g' };
+  // materials, so the Details page, Unraveled cards and print sheet have something to show
+  const gSt = { id: uid(), name: 'Stockinette', type: 'Stockinette', pre: { s: '19', r: '27' }, post: { s: '20', r: '28' } };
+  const gCw = { id: uid(), name: 'Colorwork', type: 'Colorwork', pre: { s: '21', r: '29' }, post: { s: '22', r: '30' } };
+  p.gauges = [gSt, gCw]; p.patternGauge = { s: '22', r: '30', note: 'over stockinette, after blocking' };
+  const yMain = { id: uid(), name: 'Cascade 220 · Heather Grey', weight: 'Worsted wool', skein: '100', yds: '201' }, yCon = { id: uid(), name: 'Cascade 220 · Cream (contrast)', weight: 'Worsted wool', skein: '100', yds: '201' };
+  p.yarns = [yMain, yCon];
+  const n40 = { id: uid(), mm: '4.0', type: 'Circular', len: '80', note: 'body & yoke' }, n35 = { id: uid(), mm: '3.5', type: 'Circular', len: '40', note: 'ribbing & sleeves' };
+  p.needles = [n40, n35];
+  const [yoke, body, lSl, rSl, rib] = secs;
+  Object.assign(yoke, { kind: 'color', work: 'round', gid: gCw.id, needleId: n40.id, yarn: { [yMain.id]: '90', [yCon.id]: '55' }, note: 'Colourwork chart rows 1–24, then 6 plain rounds.\nKeep the contrast yarn loose across the back.' });
+  Object.assign(body, { kind: 'stock', work: 'round', gid: gSt.id, needleId: n40.id, yarn: { [yMain.id]: '320' }, mode: 'steps', parts: [{ type: 'rows', val: 8, note: 'hem rib' }, { type: 'length', val: 32, note: 'stockinette until the body measures 32 cm' }] });
+  [lSl, rSl].forEach(s => Object.assign(s, { kind: 'stock', work: 'round', gid: gSt.id, needleId: n35.id, yarn: { [yMain.id]: '105' } }));
+  lSl.note = 'Decrease every 6th round. Try it on before the cuff.';
+  Object.assign(rib, { kind: 'rib', work: 'round', needleId: n35.id, yarn: { [yMain.id]: '35' }, note: '1×1 twisted rib.' });
   const order = [secs[4], secs[1], secs[2], secs[3], secs[0]]; // ribbing, body, sleeves, yoke
   const doneAt = { [secs[0].id]: 0.5 };
   let day = 38, oi = 0, done = 0;
@@ -179,6 +193,18 @@ function makeSample() {
     p.logs.push({ id: uid(), sid: s.id, start: +start, sec: Math.round(rows * secPerRow), rows, src: Math.random() < .5 ? 'taps' : 'timer' });
     done += rows; day -= Math.random() < .55 ? 1 : 2;
     if (Math.random() < .12) day -= 3;
+  }
+  // time-only sections: cast-on / bind-off (kept out of the averages) and finishing, which has a time guess instead of a row count
+  const cast = { id: uid(), name: 'Cast-on & bind-off', target: 0, sts: 0, kind: 'cast', work: 'round' }, ends = { id: uid(), name: 'Weaving in ends', target: 0, sts: 0, estH: 1.5, note: 'Block before sewing down the neckband.' };
+  p.sections.push(cast, ends);
+  const castStart = new Date(Date.now() - 39 * 864e5); castStart.setHours(20, 10, 0, 0);
+  p.logs.push({ id: uid(), sid: cast.id, start: +castStart, sec: 1260, rows: 0, src: 'manual' });
+  // dates, and what was on while knitting
+  const first = Math.min(...p.logs.map(l => l.start)), ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  p.startDate = ymd(first); p.finishBy = ymd(Date.now() + 14 * 864e5);
+  if (typeof mediaResolve === 'function') {
+    const m = [mediaResolve('The Great British Bake Off', 'watch'), mediaResolve('Pride and Prejudice', 'book'), mediaResolve('Lo-fi beats', 'music'), mediaResolve('Reply All', 'pod')];
+    p.logs.forEach(l => { if (l.sid !== cast.id && Math.random() < .8) l.media = m[Math.floor(Math.random() * m.length)]; });
   }
   return p;
 }
