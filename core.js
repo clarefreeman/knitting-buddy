@@ -58,6 +58,26 @@ const statusRank = p => STATUSES.findIndex(s => s[0] === projStatus(p));
 // starting to knit a planned or paused project makes it "in progress"
 function bumpStatus(p) { if (p && (p.status === 'planned' || p.status === 'hold')) p.status = 'progress'; }
 
+// ---------- stitch types (per section) ----------
+const KINDS = [['rib', 'Ribbing'], ['stock', 'Stockinette'], ['color', 'Colorwork'], ['pattern', 'In pattern']];
+const kindName = k => (KINDS.find(x => x[0] === k) || [0, 'Not set'])[1];
+// arr: [{l, s}] log entries with their section. Returns one row per stitch type (plus "not set" when mixed in), and the overall figures.
+function kindSummary(arr) {
+  const grp = {}, add = (k, x) => { const g = grp[k] = grp[k] || { k, sec: 0, rows: 0, ts: 0, tr: 0, ss: 0, st: 0 }; g.sec += x.l.sec; g.rows += x.l.rows; if (x.l.rows > 0 && x.l.sec > 0) { g.ts += x.l.sec; g.tr += x.l.rows; if (x.s.sts) { g.ss += x.l.sec; g.st += x.l.rows * x.s.sts; } } };
+  arr.forEach(x => { add(x.s.kind || '', x); add('*', x); });
+  const fin = g => g && ({ ...g, avg: g.tr ? g.ts / g.tr : 0, perSt: g.st ? g.ss / g.st : 0 });
+  const all = fin(grp['*']);
+  const rows = [...KINDS.map(k => k[0]), ''].map(k => fin(grp[k])).filter(g => g && (g.rows || g.sec));
+  return { all, rows, anySet: rows.some(g => g.k) };
+}
+function kindHTML(arr, hint) {
+  const ks = kindSummary(arr); if (!ks.all) return '';
+  if (!ks.anySet) return `<div class="label">${hint}</div>`;
+  const mx = Math.max(1, ...ks.rows.map(g => g.avg));
+  return `<div class="kinds"><div class="kind all"><div><b>Overall</b><span class="label">${fmtNum(ks.all.rows)} rows · ${fmtDur(ks.all.sec)}</span></div><b>${ks.all.avg ? fmtDur(ks.all.avg) + '/row' : '–'}</b></div>
+    ${ks.rows.map(g => `<div class="kind"><div><b>${kindName(g.k)}</b><span class="label">${fmtNum(g.rows)} rows · ${fmtDur(g.sec)}${g.perSt ? ' · ' + (g.perSt).toFixed(2) + ' s/st' : ''}</span><div class="bar" style="margin-top:6px"><i style="width:${g.avg / mx * 100}%"></i></div></div><b>${g.avg ? fmtDur(g.avg) + '/row' : '–'}</b></div>`).join('')}</div>`;
+}
+
 // ---------- stats ----------
 function stats(p) {
   const sec = {}, rows = {}, timedSec = {}, timedRows = {};

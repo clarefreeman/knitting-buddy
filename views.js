@@ -172,6 +172,8 @@ function projectView(p) {
       <div class="label" style="margin-top:-4px">Seconds per row, by session</div>
     </div>
 
+    <div class="eyebrow">Average by stitch type</div>
+    <div class="card">${kindHTML(p.logs.map(l => ({ l, s: p.sections.find(x => x.id === l.sid) })).filter(x => x.s && x.l.src !== 'set'), `Set a stitch type on each section (Edit project → Sections) to see ribbing, stockinette, colorwork and pattern averages. Your overall average is ${st.avg ? fmtDur(st.avg) + ' a row' : 'not available yet'}.`)}</div>
     <div id="pj-patterns">${patternsCard(p)}</div>
 
     <div id="pj-charts">${chartsCard(p)}</div>
