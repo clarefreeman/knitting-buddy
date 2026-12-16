@@ -85,6 +85,10 @@ document.addEventListener('input', e => {
   const k = e.target.dataset.draft; if (!k) return;
   if (!S.draft) S.draft = defaultDraft();
   S.draft[k] = e.target.tagName === 'SELECT' ? e.target.value : parseFloat(e.target.value) || 0;
+  if (k === 'shoeSys' || k === 'shoeSize') {
+    draftApplyShoe(S.draft);
+    if (k === 'shoeSize') ['sFoot', 'sCirc'].forEach(f => { const i = document.querySelector(`[data-draft="${f}"]`); if (i) i.value = S.draft[f]; });
+  }
   save();
   if (e.target.tagName === 'SELECT') return render();
   if (k === 'evenFrom' || k === 'evenTo') $('#even-out').innerHTML = evenOutputHTML();

@@ -21,7 +21,7 @@ function draftSetGarment(d, g) {
 }
 function defaultDraft() {
   return { unit: 'cm', construction: 'raglan-td', gs: 20, gr: 28, chest: 50, length: 62, rib: 6, sleeve: 44, cuff: 10, arm: 17, neck: 20, yoke: 22, under: 4, armhole: 22, shoulder: 40, neckDepth: 7, incRounds: 6,
-    evenFrom: 100, evenTo: 120, sCirc: 20, sFoot: 24, sLeg: 16, sRib: 4 };
+    evenFrom: 100, evenTo: 120, sCirc: 20, sFoot: 24, sLeg: 16, sRib: 4, shoeSys: 'usw', shoeSize: 0 };
 }
 const SW = ['raglan-td', 'circ-td', 'bu', 'drop'];
 const FIELDS = [
@@ -82,6 +82,14 @@ function yokeRoundsPlan(total, neck, rows) {
 }
 
 // sock geometry shared by the plan, the schematic and "save as project"
+// shoe size -> foot length and a sock circumference (about 10% negative ease on the ball of the foot); every system is a straight offset from the EU size
+const SHOE_SYS = { usw: ['US women', 31], usm: ['US men', 33], eu: ['EU', 0], uk: ['UK', 34] };
+function draftApplyShoe(d) {
+  if (!(d.shoeSize > 0)) return;
+  const eu = d.shoeSize + SHOE_SYS[d.shoeSys][1], len = eu * 2 / 3 - 1.5, circ = Math.round(len * 0.81 * 2) / 2;
+  const k = d.unit === 'in' ? 1 / 2.54 : 1;
+  d.sFoot = +(len * k).toFixed(1); d.sCirc = +(circ * k).toFixed(1);
+}
 function sockGeo(d) {
   const g = d.gs / (d.unit === 'cm' ? 10 : 4), r = d.gr / (d.unit === 'cm' ? 10 : 4);
   const S = Math.max(8, rMult(d.sCirc * g, 4)), n = S / 2, c = d.construction;
@@ -274,6 +282,7 @@ function draftView() {
       <div class="two"><label class="field"><span>Stitches per ${d.unit === 'cm' ? '10 cm' : '4 in'}</span><input type="number" step="0.1" data-draft="gs" value="${d.gs}"></label>
       <label class="field"><span>Rows per ${d.unit === 'cm' ? '10 cm' : '4 in'}</span><input type="number" step="0.1" data-draft="gr" value="${d.gr}"></label></div>
       <div class="label" style="margin:2px 0 10px">${isSock(d) ? 'Sock measurements are finished: circumference is all the way around.' : 'Measurements are finished, laid flat — like a schematic.'}</div>
+      ${isSock(d) ? `<div class="field"><span>Start from a shoe size (optional)</span><div class="two"><select data-draft="shoeSys">${Object.entries(SHOE_SYS).map(([k, v]) => `<option value="${k}" ${d.shoeSys === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><input type="number" step="0.5" min="0" placeholder="Size" data-draft="shoeSize" value="${d.shoeSize || ''}"></div><div class="label" style="margin-top:6px">Fills in foot length and circumference — a typical foot, with a snug sock. Adjust them below to fit.</div></div>` : ''}
       <div class="two">${fields}</div></div>
     <div id="draft-out">${draftOutputHTML()}</div>
     <div class="card"><button class="tap" style="font-size:20px;padding:16px" data-act="draft-save">Save as project</button><div class="label" style="margin-top:10px">Opens the setup with these sections, row counts and your gauge filled in. Check it over, add yarn and needles, then save.</div></div>
