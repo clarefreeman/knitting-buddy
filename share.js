@@ -56,7 +56,7 @@ function insights(p) {
   let best = times.length ? 1 : 0, run = 1;
   for (let i = 1; i < times.length; i++) { run = Math.round((times[i] - times[i - 1]) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); }
   const busiestKey = keys.sort((a, b) => days[b] - days[a])[0];
-  const timed = logs.filter(l => l.rows >= 5 && l.sec > 0).map(l => l.sec / l.rows);
+  const timed = logs.filter(l => l.rows >= 5 && l.sec > 0 && !isCast(p, l.sid)).map(l => l.sec / l.rows);
   const fav = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
   const first = Math.min(...logs.map(l => l.start)), last = Math.max(...logs.map(l => l.start));
   // early estimate: pace over first 20% of rows x total target rows (if no manual guess)

@@ -59,11 +59,13 @@ const statusRank = p => STATUSES.findIndex(s => s[0] === projStatus(p));
 function bumpStatus(p) { if (p && (p.status === 'planned' || p.status === 'hold')) p.status = 'progress'; }
 
 // ---------- stitch types (per section) ----------
-const KINDS = [['rib', 'Ribbing'], ['stock', 'Stockinette'], ['color', 'Colorwork'], ['pattern', 'In pattern']];
+const KINDS = [['rib', 'Ribbing'], ['stock', 'Stockinette'], ['color', 'Colorwork'], ['pattern', 'In pattern'], ['cast', 'Cast-on / bind-off']];
+// cast-on / bind-off time counts towards the total, but never towards a pace average
+const isCast = (p, sid) => { const s = p.sections.find(x => x.id === sid); return !!s && s.kind === 'cast'; };
 const kindName = k => (KINDS.find(x => x[0] === k) || [0, 'Not set'])[1];
 // arr: [{l, s}] log entries with their section. Returns one row per stitch type (plus "not set" when mixed in), and the overall figures.
 function kindSummary(arr) {
-  const grp = {}, add = (k, x) => { const g = grp[k] = grp[k] || { k, sec: 0, rows: 0, ts: 0, tr: 0, ss: 0, st: 0 }; g.sec += x.l.sec; g.rows += x.l.rows; if (x.l.rows > 0 && x.l.sec > 0) { g.ts += x.l.sec; g.tr += x.l.rows; if (x.s.sts) { g.ss += x.l.sec; g.st += x.l.rows * x.s.sts; } } };
+  const grp = {}, add = (k, x) => { const g = grp[k] = grp[k] || { k, sec: 0, rows: 0, ts: 0, tr: 0, ss: 0, st: 0 }; g.sec += x.l.sec; g.rows += x.l.rows; if (x.l.rows > 0 && x.l.sec > 0 && x.s.kind !== 'cast') { g.ts += x.l.sec; g.tr += x.l.rows; if (x.s.sts) { g.ss += x.l.sec; g.st += x.l.rows * x.s.sts; } } };
   arr.forEach(x => { add(x.s.kind || '', x); add('*', x); });
   const fin = g => g && ({ ...g, avg: g.tr ? g.ts / g.tr : 0, perSt: g.st ? g.ss / g.st : 0 });
   const all = fin(grp['*']);
@@ -75,22 +77,22 @@ function kindHTML(arr, hint) {
   if (!ks.anySet) return `<div class="label">${hint}</div>`;
   const mx = Math.max(1, ...ks.rows.map(g => g.avg));
   return `<div class="kinds"><div class="kind all"><div><b>Overall</b><span class="label">${fmtNum(ks.all.rows)} rows · ${fmtDur(ks.all.sec)}</span></div><b>${ks.all.avg ? fmtDur(ks.all.avg) + '/row' : '–'}</b></div>
-    ${ks.rows.map(g => `<div class="kind"><div><b>${kindName(g.k)}</b><span class="label">${fmtNum(g.rows)} rows · ${fmtDur(g.sec)}${g.perSt ? ' · ' + (g.perSt).toFixed(2) + ' s/st' : ''}</span><div class="bar" style="margin-top:6px"><i style="width:${g.avg / mx * 100}%"></i></div></div><b>${g.avg ? fmtDur(g.avg) + '/row' : '–'}</b></div>`).join('')}</div>`;
+    ${ks.rows.map(g => `<div class="kind"><div><b>${kindName(g.k)}</b><span class="label">${g.k === 'cast' ? 'Not in the averages' : `${fmtNum(g.rows)} rows · ${fmtDur(g.sec)}${g.perSt ? ' · ' + (g.perSt).toFixed(2) + ' s/st' : ''}`}</span>${g.k === 'cast' ? '' : `<div class="bar" style="margin-top:6px"><i style="width:${g.avg / mx * 100}%"></i></div>`}</div><b>${g.k === 'cast' ? fmtDur(g.sec) : g.avg ? fmtDur(g.avg) + '/row' : '–'}</b></div>`).join('')}</div>`;
 }
 
 // ---------- stats ----------
 function stats(p) {
   const sec = {}, rows = {}, timedSec = {}, timedRows = {};
   p.sections.forEach(s => { sec[s.id] = 0; rows[s.id] = 0; timedSec[s.id] = 0; timedRows[s.id] = 0; });
-  let totalSec = 0, totalRows = 0, tS = 0, tR = 0;
+  let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
   p.logs.forEach(l => {
     if (!(l.sid in sec)) return;
     sec[l.sid] += l.sec; rows[l.sid] += l.rows; totalSec += l.sec; totalRows += l.rows;
-    if (l.rows > 0 && l.sec > 0) { timedSec[l.sid] += l.sec; timedRows[l.sid] += l.rows; tS += l.sec; tR += l.rows; }
+    if (l.rows > 0 && l.sec > 0) { timedSec[l.sid] += l.sec; timedRows[l.sid] += l.rows; if (!castIds.has(l.sid)) { tS += l.sec; tR += l.rows; } }
   });
   // seconds per stitch across sections with known stitches/row
   let ps = 0, pst = 0;
-  p.sections.forEach(s => { if (s.sts && timedRows[s.id]) { ps += timedSec[s.id]; pst += timedRows[s.id] * s.sts; } });
+  p.sections.forEach(s => { if (s.sts && timedRows[s.id] && s.kind !== 'cast') { ps += timedSec[s.id]; pst += timedRows[s.id] * s.sts; } });
   const secPerStitch = pst ? ps / pst : 0;
   const avg = tR ? tS / tR : 0;
   let remaining = 0, targetRows = 0, doneCapped = 0, missing = false, manual = 0; const skipped = [];
@@ -100,7 +102,7 @@ function stats(p) {
     let rowSec = avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
     const est = left * rowSec;
     if (s.target) { targetRows += s.target; doneCapped += Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
-    if (!s.target) { if (s.estH > 0) { manual++; remaining += Math.max(0, s.estH * 3600 - sec[s.id]); } else skipped.push(s.name); }
+    if (!s.target) { if (s.estH > 0) { manual++; remaining += Math.max(0, s.estH * 3600 - sec[s.id]); } else if (s.kind !== 'cast') skipped.push(s.name); }
     return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? Math.min(1, rows[s.id] / s.target) : 0 };
   });
   return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped };
@@ -110,7 +112,7 @@ function allTimePace() {
   S.projects.forEach(p => { const x = stats(p); if (x.secPerStitch) { s += 1; st += x.secPerStitch; } });
   return s ? st / s : 0;
 }
-const sessionPoints = p => p.logs.filter(l => l.rows > 0 && l.sec > 0).sort((a, b) => a.start - b.start).map(l => l.sec / l.rows);
+const sessionPoints = p => p.logs.filter(l => l.rows > 0 && l.sec > 0 && !isCast(p, l.sid)).sort((a, b) => a.start - b.start).map(l => l.sec / l.rows);
 
 // ---------- charts ----------
 function areaChart(vals, { w = 520, h = 120, color = '#7c94f8', dot = true, id = 'g' } = {}) {
