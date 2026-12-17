@@ -11,19 +11,36 @@ async function wpDoc(pat) {
   return WZP.docs.get(pat.id);
 }
 
+// a section's pages: usually a run (sp = [from, to]); when pages are picked one by one they are kept as a list in pg, with sp as its outer limits
+function pgList(pat, sid) {
+  if (pat.pg && pat.pg[sid]) return pat.pg[sid];
+  const r = pat.sp && pat.sp[sid]; if (!r || !r[0]) return []; const out = []; for (let k = r[0]; k <= (r[1] || r[0]); k++) out.push(k); return out;
+}
+const pgHas = (pat, sid, n) => pgList(pat, sid).includes(n);
+function pgSet(pat, sid, list) {
+  list = [...new Set(list)].sort((a, b) => a - b); pat.sp = pat.sp || {}; pat.pg = pat.pg || {};
+  if (!list.length) { delete pat.sp[sid]; delete pat.pg[sid]; return; }
+  pat.sp[sid] = [list[0], list[list.length - 1]];
+  if (list.length === list[list.length - 1] - list[0] + 1) delete pat.pg[sid]; else pat.pg[sid] = list;
+}
+function pgText(list) { // [9,10,11,13] → "pages 9–11, 13"
+  const runs = []; list.forEach(n => { const l = runs[runs.length - 1]; if (l && n === l[1] + 1) l[1] = n; else runs.push([n, n]); });
+  return (list.length === 1 ? 'page ' : 'pages ') + runs.map(([a, b]) => a === b ? a : b === a + 1 ? a + ', ' + b : a + '–' + b).join(', ');
+}
+const wpModeBar = () => { const st = WZ || VPG, run = st.pickMode === 'run'; return `<div class="seg wp-mode" style="margin-top:8px"><button class="${run ? '' : 'on'}" data-wpg="mode" data-v="one">Single pages</button><button class="${run ? 'on' : ''}" data-wpg="mode" data-v="run">A run of pages</button></div>${run ? `<div class="label" style="margin-top:6px">${st.runFrom ? 'Now tap the last page of the run.' : 'Tap the first page of the run.'}</div>` : ''}`; };
 function wizPattern(d) {
   const secs = wpSecs(), act = wpActive();
   const bar = secs.length ? `<div class="wp-sticky"><div class="label" style="margin-bottom:6px">Assigning pages to</div><div class="seg wp-seg">${secs.map(s => `<button class="${s.id === act ? 'on' : ''}" data-wpg="sec" data-id="${s.id}"><i style="background:${wpColor(s.id)}"></i>${esc(s.name)}</button>`).join('')}</div>
-    <div class="label" style="margin-top:8px">${wpSummary(d, act)}</div></div>` : '';
+    <div class="label" style="margin-top:8px">${wpSummary(d, act)}</div>${wpModeBar()}</div>` : '';
   const cards = d.pats.map(pt => {
-    const r = (pt.sp || {})[act], cells = Array.from({ length: pt.pages || 1 }, (_, i) => {
-      const n = i + 1, on = r && n >= r[0] && n <= r[1], dots = secs.filter(s => { const q = (pt.sp || {})[s.id]; return q && n >= q[0] && n <= q[1]; }).map(s => `<u style="background:${wpColor(s.id)}" title="${esc(s.name)}"></u>`).join('');
-      return `<div class="wp-cell ${on ? 'sel' : ''}" data-wpg="pick" data-pat="${pt.id}" data-n="${n}" role="button" tabindex="0" aria-label="Page ${n}"><div class="wp-th"><img alt="" data-th="${pt.id}:${n}"></div><span class="wp-n">${n}</span><span class="wp-dots">${dots}</span><button class="wp-z" data-wpg="preview" data-pat="${pt.id}" data-n="${n}" aria-label="Preview page ${n}">⤢</button></div>`;
+    const cells = Array.from({ length: pt.pages || 1 }, (_, i) => {
+      const n = i + 1, on = pgHas(pt, act, n), dots = secs.filter(s => pgHas(pt, s.id, n)).map(s => `<u style="background:${wpColor(s.id)}" title="${esc(s.name)}"></u>`).join('');
+      return `<div class="wp-cell ${on ? 'sel' : ''} ${WZ.runFrom === n ? 'from' : ''}" data-wpg="pick" data-pat="${pt.id}" data-n="${n}" role="button" tabindex="0" aria-label="Page ${n}"><div class="wp-th"><img alt="" data-th="${pt.id}:${n}"></div><span class="wp-n">${n}</span><span class="wp-dots">${dots}</span><button class="wp-z" data-wpg="preview" data-pat="${pt.id}" data-n="${n}" aria-label="Preview page ${n}">⤢</button></div>`;
     }).join('');
     return `<div class="card wz-card"><div class="head-row"><b style="font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(pt.name)}</b><button class="btn sm" data-wpg="rm" data-pat="${pt.id}">Remove</button></div>
       <div class="wp-grid">${cells}</div></div>`;
   }).join('');
-  return `<p class="wz-sub">Optional. Add your pattern, then pick a section and tap its pages — tap one page, or tap the first and last page of a run. Tap ⤢ on any page to look at it full size.</p>
+  return `<p class="wz-sub">Optional. Add your pattern, then pick a section and tap its pages. Each tap adds or removes one page, so they don't have to be next to each other; switch to “A run of pages” to tap just the first and last of a stretch. Tap ⤢ on any page to look at it full size.</p>
     ${bar}${cards}
     <label class="btn" style="width:100%;cursor:pointer;margin-bottom:12px">${d.pats.length ? 'Add another PDF or image' : 'Add a PDF or image'}<input type="file" accept="application/pdf,image/*" multiple hidden data-wupload></label>
     <div class="label" id="wp-msg" style="margin:0 4px 12px"></div>`;
@@ -33,11 +50,11 @@ function vpgOpen() { VPG = { pgSec: selectedSection(PV.p), mode: 'grid' }; $('#d
 function vpgRender(first) {
   const dlg = $('#dlg'), y = dlg.scrollTop, pat = PV.pat, secs = wpSecs(), act = wpActive();
   const cells = Array.from({ length: pat.pages || 1 }, (_, i) => {
-    const n = i + 1, r = (pat.sp || {})[act], on = r && n >= r[0] && n <= r[1], dots = secs.filter(s => { const q = (pat.sp || {})[s.id]; return q && n >= q[0] && n <= q[1]; }).map(s => `<u style="background:${wpColor(s.id)}" title="${esc(s.name)}"></u>`).join('');
-    return `<div class="wp-cell ${on ? 'sel' : ''}" data-wpg="pick" data-pat="${pat.id}" data-n="${n}" role="button" tabindex="0" aria-label="Page ${n}"><div class="wp-th"><img alt="" data-th="${pat.id}:${n}"></div><span class="wp-n">${n}</span><span class="wp-dots">${dots}</span><button class="wp-z" data-wpg="preview" data-pat="${pat.id}" data-n="${n}" aria-label="Preview page ${n}">⤢</button></div>`;
+    const n = i + 1, on = pgHas(pat, act, n), dots = secs.filter(s => pgHas(pat, s.id, n)).map(s => `<u style="background:${wpColor(s.id)}" title="${esc(s.name)}"></u>`).join('');
+    return `<div class="wp-cell ${on ? 'sel' : ''} ${VPG.runFrom === n ? 'from' : ''}" data-wpg="pick" data-pat="${pat.id}" data-n="${n}" role="button" tabindex="0" aria-label="Page ${n}"><div class="wp-th"><img alt="" data-th="${pat.id}:${n}"></div><span class="wp-n">${n}</span><span class="wp-dots">${dots}</span><button class="wp-z" data-wpg="preview" data-pat="${pat.id}" data-n="${n}" aria-label="Preview page ${n}">⤢</button></div>`;
   }).join('');
   const html = `<h2>Pages by section</h2><div class="wp-sticky" style="top:-22px"><div class="seg wp-seg">${secs.map(s => `<button class="${s.id === act ? 'on' : ''}" data-wpg="sec" data-id="${s.id}"><i style="background:${wpColor(s.id)}"></i>${esc(s.name)}</button>`).join('')}</div>
-    <div class="label" style="margin-top:8px">${wpSummary({ pats: [pat] }, act)}</div></div><div class="wp-grid">${cells}</div>
+    <div class="label" style="margin-top:8px">${wpSummary({ pats: [pat] }, act)}</div>${wpModeBar()}</div><div class="wp-grid">${cells}</div>
     <div class="btns" style="margin-top:14px"><button class="btn dark" data-wpg="pdone">Done</button></div>`;
   if (first) openDialog(html); else dlg.innerHTML = html; dlg.scrollTop = first ? 0 : y; wizThumbs();
 }
@@ -46,7 +63,7 @@ function vpgClosed() { if (!VPG) return; VPG = null; $('#dlg').classList.remove(
 document.addEventListener('DOMContentLoaded', () => $('#dlg').addEventListener('close', vpgClosed));
 
 function wpSummary(d, sid) {
-  const bits = d.pats.map(pt => { const r = (pt.sp || {})[sid]; return r ? `${d.pats.length > 1 ? esc(pt.name) + ': ' : ''}${r[0] === r[1] ? 'page ' + r[0] : 'pages ' + r[0] + '–' + r[1]}` : ''; }).filter(Boolean);
+  const bits = d.pats.map(pt => { const l = pgList(pt, sid); return l.length ? `${d.pats.length > 1 ? esc(pt.name) + ': ' : ''}${pgText(l)}` : ''; }).filter(Boolean);
   return bits.length ? bits.join(' · ') : 'No pages yet — tap a page below.';
 }
 
@@ -82,11 +99,13 @@ async function wpAdd(files) {
   }
   wizRender();
 }
-function wpPick(pat, n) { // one tap = one page; a second tap on another page makes a run; tapping again starts over
-  const sid = wpActive(); if (!sid) return; const r = pat.sp[sid];
-  if (!r) pat.sp[sid] = [n, n];
-  else if (r[0] === r[1]) { if (n === r[0]) delete pat.sp[sid]; else pat.sp[sid] = [Math.min(n, r[0]), Math.max(n, r[0])]; }
-  else pat.sp[sid] = [n, n];
+function wpPick(pat, n) { // a tap adds or removes that page; in "a run" mode two taps add everything between them
+  const sid = wpActive(); if (!sid) return; const st = WZ || VPG, list = pgList(pat, sid);
+  if (st.pickMode === 'run') {
+    if (st.runFrom == null) { st.runFrom = n; return; }
+    const a = Math.min(st.runFrom, n), b = Math.max(st.runFrom, n), add = []; st.runFrom = null; for (let k = a; k <= b; k++) add.push(k); return pgSet(pat, sid, [...list, ...add]);
+  }
+  pgSet(pat, sid, list.includes(n) ? list.filter(x => x !== n) : [...list, n]);
 }
 async function wpPreview(pat, n) {
   WZP.prev = { pat, n };
@@ -99,7 +118,7 @@ async function wpPreview(pat, n) {
 async function wpPaint() {
   const { pat, n } = WZP.prev, t = $('#wp-ptitle'), cv = $('#wp-pcv'); if (!t || !cv) return;
   t.textContent = `${pat.name} · page ${n}${pat.pages > 1 ? ' of ' + pat.pages : ''}`;
-  const sid = wpActive(), r = pat.sp[sid], on = r && n >= r[0] && n <= r[1], s = wpSecs().find(x => x.id === sid), b = $('#wp-puse');
+  const sid = wpActive(), on = pgHas(pat, sid, n), s = wpSecs().find(x => x.id === sid), b = $('#wp-puse');
   if (b) { b.textContent = s ? (on ? `Page ${n} is in ${s.name} — tap to change` : `Use page ${n} for ${s.name}`) : 'Add a section first'; b.disabled = !s; }
   const token = WZP.tok = (WZP.tok || 0) + 1;
   try {
@@ -121,9 +140,9 @@ function wpSave(d, p) {
   (d.removed || []).forEach(id => { if (!keep.has(id)) idb.del(id); });
   p.patterns = p.patterns.filter(x => keep.has(x.id));
   d.pats.forEach(pt => {
-    const sp = {}; Object.entries(pt.sp).forEach(([sid, r]) => { if (d.sections.some(s => s.id === sid && s.name.trim())) sp[sid] = r; });
+    const sp = {}, pg = {}; Object.entries(pt.sp).forEach(([sid, r]) => { if (d.sections.some(s => s.id === sid && s.name.trim())) { sp[sid] = r; if (pt.pg && pt.pg[sid]) pg[sid] = pt.pg[sid]; } });
     const ex = p.patterns.find(x => x.id === pt.id);
-    if (ex) { ex.sp = sp; ex.pages = pt.pages; } else p.patterns.push({ id: pt.id, name: pt.name, type: pt.type, pages: pt.pages, page: 1, zoom: 1, focus: true, auto: true, marks: {}, sp });
+    if (ex) { ex.sp = sp; ex.pg = pg; ex.pages = pt.pages; } else p.patterns.push({ id: pt.id, name: pt.name, type: pt.type, pages: pt.pages, page: 1, zoom: 1, focus: true, auto: true, marks: {}, sp, pg });
   });
   WZP.blobs.clear(); WZP.docs.clear(); WZP.queue.length = 0;
 }
@@ -137,6 +156,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-wpg]'); if (!t || !(WZ || VPG)) return; const a = t.dataset.wpg, d = WZ ? WZ.d : null, pat = (WZ ? d.pats : [PV.pat]).find(x => x.id === t.dataset.pat), n = +t.dataset.n, redo = () => (WZ ? wizRender() : (save(), vpgRender()));
   e.preventDefault(); e.stopPropagation();
   if (a === 'sec') { (WZ || VPG).pgSec = t.dataset.id; return redo(); }
+  if (a === 'mode') { const st = WZ || VPG; st.pickMode = t.dataset.v; st.runFrom = null; return redo(); }
   if (a === 'pick') { wpPick(pat, n); return redo(); }
   if (a === 'pback') { VPG.mode = 'grid'; return vpgRender(); }
   if (a === 'pdone') { return closeDialog(); }

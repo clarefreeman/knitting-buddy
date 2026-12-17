@@ -8,6 +8,8 @@ const SYMS = [
   { id: 'k2tog', label: 'K2tog (leans right)', rs: 'k2tog', ws: 'p2tog' },
   { id: 'ssk', label: 'SSK (leans left)', rs: 'ssk', ws: 'ssp' },
   { id: 'm1', label: 'Make 1', rs: 'm1', ws: 'm1' },
+  { id: 'm1l', label: 'Make 1 left (M1L)', rs: 'm1L', ws: 'm1L' },
+  { id: 'm1r', label: 'Make 1 right (M1R)', rs: 'm1R', ws: 'm1R' },
   { id: 'sl', label: 'Slip', rs: 'sl1', ws: 'sl1 wyif' },
   { id: 'ns', label: 'No stitch', rs: '', ws: '' }
 ];
@@ -15,8 +17,18 @@ const DEFAULT_COLORS = ['#f8f4ec', '#222433', '#7c94f8', '#f5bb49', '#ed6c34', '
 const LETTERS = 'ABCDEFGH';
 const MG = { l: 34, r: 34, t: 8, b: 26 };
 
-function newChart(name, w, h, round) {
-  return { id: uid(), name, w, h, round, colors: [...DEFAULT_COLORS], sym: Array.from({ length: h }, () => Array(w).fill('k')), col: Array.from({ length: h }, () => Array(w).fill(0)), done: 0, col_: 0 };
+// the yarn colours a project uses (set in setup or Details); a new chart starts with them as colours A, B, C…
+// a yarn held together with an earlier coloured one is the same strand, so it doesn't take a letter of its own
+const chPalette = p => { const out = []; (p.yarns || []).forEach(y => { if (y.color && !out.some(o => (y.held || []).includes(o.id))) out.push(y); }); return out.slice(0, 8); };
+const yarnLabel = (p, y) => [y, ...(y.held || []).map(id => (p.yarns || []).find(x => x.id === id)).filter(Boolean)].map(x => (x.name || '').trim()).filter(Boolean).join(' + ');
+const chYarnName = (p, ch, i) => { const y = ch.yarns && ch.yarns[i] && (p.yarns || []).find(x => x.id === ch.yarns[i]); return y ? yarnLabel(p, y) : ''; };
+const chColName = (p, ch, i) => 'Color ' + LETTERS[i] + (chYarnName(p, ch, i) ? ' · ' + chYarnName(p, ch, i) : '');
+function chSyncYarns(p) { // keep chart colours that were taken from a yarn in step with that yarn
+  (p.charts || []).forEach(ch => (ch.yarns || []).forEach((id, i) => { if (!id) return; const y = (p.yarns || []).find(x => x.id === id); if (!y) ch.yarns[i] = null; else if (y.color) ch.colors[i] = y.color; }));
+}
+function newChart(name, w, h, round, pal) {
+  const colors = [...DEFAULT_COLORS], yarns = Array(8).fill(null); (pal || []).slice(0, 8).forEach((y, i) => { colors[i] = y.color; yarns[i] = y.id; });
+  return { id: uid(), name, w, h, round, colors, yarns, sym: Array.from({ length: h }, () => Array(w).fill('k')), col: Array.from({ length: h }, () => Array(w).fill(0)), done: 0, col_: 0 };
 }
 function resizeChart(ch, w, h) { // anchored bottom-right, since charts start at the bottom right
   const sym = Array.from({ length: h }, () => Array(w).fill('k')), col = Array.from({ length: h }, () => Array(w).fill(0));
@@ -34,6 +46,8 @@ function drawSym(x, id, X, Y, s, ink) {
   else if (id === 'k2tog') { x.beginPath(); x.moveTo(X + m, Y + s - m); x.lineTo(X + s - m, Y + m); x.stroke(); }
   else if (id === 'ssk') { x.beginPath(); x.moveTo(X + m, Y + m); x.lineTo(X + s - m, Y + s - m); x.stroke(); }
   else if (id === 'm1') { x.beginPath(); x.moveTo(cx, Y + m); x.lineTo(cx, Y + s - m); x.moveTo(X + m, cy); x.lineTo(X + s - m, cy); x.stroke(); }
+  else if (id === 'm1l') { x.beginPath(); x.moveTo(X + m, Y + m); x.lineTo(X + s - m, Y + s - m); x.stroke(); x.beginPath(); x.arc(X + s * .3, Y + s * .78, s * .1, 0, 7); x.fill(); }
+  else if (id === 'm1r') { x.beginPath(); x.moveTo(X + m, Y + s - m); x.lineTo(X + s - m, Y + m); x.stroke(); x.beginPath(); x.arc(X + s * .7, Y + s * .78, s * .1, 0, 7); x.fill(); }
   else if (id === 'sl') { x.beginPath(); x.moveTo(X + m, Y + m); x.lineTo(cx, Y + s - m); x.lineTo(X + s - m, Y + m); x.stroke(); }
   else if (id === 'ns') { x.fillStyle = '#d3cdbf'; x.fillRect(X, Y, s, s); x.strokeStyle = '#a6a198'; x.beginPath(); x.moveTo(X, Y + s); x.lineTo(X + s, Y); x.stroke(); }
   x.restore();
@@ -48,8 +62,8 @@ function symIcon(id) {
 
 // ---------- list card on the project screen ----------
 function chartsCard(p) {
-  const list = (p.charts || []).map(ch => `<div class="list-item"><div><b>${esc(ch.name)}</b><div class="meta">${ch.w} sts × ${ch.h} rows · ${ch.round ? 'in the round' : 'flat'}${ch.done ? ' · row ' + (ch.done % ch.h + 1) + ', rep ' + (Math.floor(ch.done / ch.h) + 1) : ''}</div></div>
-    <a class="btn sm dark" href="#/chart/${p.id}/${ch.id}">Open</a></div>`).join('');
+  const list = (p.charts || []).map(ch => `<div class="list-item"><div><b>${esc(ch.name)}</b><div class="meta">${ch.w} sts × ${ch.h} rows · ${ch.round ? 'in the round' : 'flat'}</div></div>
+    <div class="ch-btns"><button class="btn sm dark" data-ch="follow" data-pid="${p.id}" data-id="${ch.id}">Follow</button><a class="btn sm" href="#/chart/${p.id}/${ch.id}">Edit</a><button class="btn sm danger ch-x" data-ch="delete" data-pid="${p.id}" data-id="${ch.id}" aria-label="Delete ${esc(ch.name)}">✕</button></div></div>`).join('');
   return `<div class="eyebrow">Charts</div><div class="card">${list || '<div class="label">Draw a stitch or colorwork chart and follow it row by row.</div>'}
     <button class="btn" style="margin-top:12px;width:100%" data-ch="new" data-pid="${p.id}">New chart</button></div>`;
 }
@@ -57,8 +71,7 @@ function chartsCard(p) {
 // ---------- editor / tracker ----------
 let CH = null;
 function chartView(p, ch) {
-  CH = { p, ch, mode: 'edit', layer: 'sym', sym: 'p', col: 1, cs: 28, mirror: false, pan: false };
-  if (ch.done > 0) CH.mode = 'knit';
+  CH = { p, ch, mode: 'edit', layer: 'sym', sym: 'p', col: 1, cs: ch.w > 60 ? 12 : 28, mirror: false, pan: false };
   chRenderAll();
 }
 function chRenderAll() {
@@ -79,21 +92,34 @@ function chTools() {
   if (CH.mode === 'edit') {
     box.innerHTML = `<div class="card" style="padding:12px">
       <div class="symrow">${SYMS.map(s => `<button class="symbtn ${CH.layer === 'sym' && CH.sym === s.id ? 'on' : ''}" title="${s.label}" data-ch="sym" data-id="${s.id}"><img src="${symIcon(s.id)}" alt="${s.label}"></button>`).join('')}</div>
-      <div class="label" style="margin:6px 0 10px">Painting: ${CH.layer === 'sym' ? SYMS.find(s => s.id === CH.sym).label.toLowerCase() : 'color ' + LETTERS[CH.col]}</div>
-      <div class="symrow">${ch.colors.map((c, i) => `<button class="swatch ${CH.layer === 'col' && CH.col === i ? 'on' : ''}" style="background:${c}" title="Color ${LETTERS[i]}" data-ch="color" data-i="${i}">${LETTERS[i]}</button>`).join('')}
+      <div class="label" style="margin:6px 0 10px">Painting: ${CH.layer === 'sym' ? SYMS.find(s => s.id === CH.sym).label.toLowerCase() : chColName(CH.p, ch, CH.col).toLowerCase().replace(/^color /, 'color ')}</div>
+      <div class="symrow">${ch.colors.map((c, i) => `<button class="swatch ${CH.layer === 'col' && CH.col === i ? 'on' : ''}" style="background:${c}" title="${esc(chColName(CH.p, ch, i))}" data-ch="color" data-i="${i}">${LETTERS[i]}</button>`).join('')}
         <label class="btn sm" style="margin-left:auto">Change color <input type="color" hidden data-chcolor value="${ch.colors[CH.col]}"></label></div>
       <div class="pv-tools" style="margin:12px 0 0"><div class="pv-grp"><button class="btn sm" data-ch="zout">−</button><span class="label">Size</span><button class="btn sm" data-ch="zin">+</button></div>
         <button class="btn sm ${CH.mirror ? 'dark' : ''}" data-ch="mirror">Mirror: ${CH.mirror ? 'on' : 'off'}</button>
-        <button class="btn sm ${CH.pan ? 'dark' : ''}" data-ch="pan">Touch scroll: ${CH.pan ? 'on' : 'off'}</button></div></div>`;
+        <button class="btn sm ${CH.pan ? 'dark' : ''}" data-ch="pan">Touch scroll: ${CH.pan ? 'on' : 'off'}</button>
+        ${chOvSrc() ? `<button class="btn sm ${CH.ov ? 'dark' : ''}" data-ch="overlay">Overlay: ${['off', 'half', 'PDF'][CH.ov || 0]}</button>` : ''}</div></div>`;
   } else {
     box.innerHTML = `<div class="pv-tools"><div class="pv-grp"><button class="btn sm" data-ch="zout">−</button><span class="label">Size</span><button class="btn sm" data-ch="zin">+</button></div>
       <button class="btn sm" data-ch="rowdown">Row −</button><button class="btn sm" data-ch="rowup">Row +</button></div>`;
   }
 }
 
+// the pattern page this chart was read from, laid over the squares so edits can be checked against it
+function chOvSrc() {
+  if (typeof cfSource !== 'function') return null; const s = cfSource(CH.p, CH.ch); if (!s) return null;
+  const g = s.geo || (s.pat.cf && s.pat.cf[s.page]); return g && g.w === CH.ch.w && g.h === CH.ch.h ? { ...s, g } : null;
+}
+async function chOvLoad() {
+  const s = chOvSrc(); if (!s || (CH.ovCv && CH.ovCv.k === s.pat.id + ':' + s.page)) return;
+  const rec = await idb.get(s.pat.id); if (!rec) return; let cv;
+  if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page); }
+  else { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(rec.blob); }); cv = cfImgCanvas(im); }
+  CH.ovCv = { k: s.pat.id + ':' + s.page, cv, g: s.g };
+}
 function chDraw() {
   const { ch, cs } = CH, cv = $('#ch-canvas'); if (!cv) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), W = ch.w * cs + MG.l + MG.r, H = ch.h * cs + MG.t + MG.b;
+  const W = ch.w * cs + MG.l + MG.r, H = ch.h * cs + MG.t + MG.b, dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(14e6 / (W * H))); // phones cap a canvas at about 16M pixels
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const x = cv.getContext('2d'); x.scale(dpr, dpr); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   const knit = CH.mode === 'knit', cur = ch.done % ch.h;
@@ -102,6 +128,8 @@ function chDraw() {
     x.fillStyle = color; x.fillRect(X, Y, cs, cs);
     drawSym(x, ch.sym[r][c], X, Y, cs, lum(color) < 140 ? '#ffffff' : '#222433');
   }
+  if (CH.ov && CH.ovCv) { const o = CH.ovCv.cv, g = CH.ovCv.g, W = o.width, H = o.height; x.save(); x.globalAlpha = CH.ov === 2 ? 1 : .5; x.drawImage(o, g.fx0 * W, g.fy0 * H, (g.fx1 - g.fx0) * W, (g.fy1 - g.fy0) * H, MG.l, MG.t, ch.w * cs, ch.h * cs); x.restore(); }
+  if (ch.rep) { x.save(); x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); for (const c of [ch.w - ch.rep.b, ch.w - ch.rep.a + 1]) { const X = MG.l + c * cs + .5; x.moveTo(X, MG.t - 4); x.lineTo(X, MG.t + ch.h * cs + 4); } x.stroke(); x.restore(); }
   x.strokeStyle = '#d5cdbb'; x.lineWidth = 1; x.beginPath();
   for (let c = 0; c <= ch.w; c++) { x.moveTo(MG.l + c * cs + .5, MG.t); x.lineTo(MG.l + c * cs + .5, MG.t + ch.h * cs); }
   for (let r = 0; r <= ch.h; r++) { x.moveTo(MG.l, MG.t + r * cs + .5); x.lineTo(MG.l + ch.w * cs, MG.t + r * cs + .5); }
@@ -132,16 +160,21 @@ function chDraw() {
 function rowText(ch, r) {
   const rs = isRS(ch, r), rtl = rs, cells = [];
   for (let c = 0; c < ch.w; c++) cells.push([ch.sym[r][c], ch.col[r][c]]);
+  if (ch.rep) { // before the repeat, the repeat × n, after it, in the order the row is worked
+    const c0 = ch.w - ch.rep.b, c1 = ch.w - ch.rep.a, aft = cells.slice(0, c0), mid = cells.slice(c0, c1 + 1), bef = cells.slice(c1 + 1), many = a => a;
+    const F = rtl ? [...bef.slice().reverse(), ...many(mid.slice().reverse()), ...aft.slice().reverse()] : [...aft, ...many(mid), ...bef];
+    cells.length = 0; cells.push(...(rtl ? F.reverse() : F)); // the line below turns a right-to-left row the right way round
+  }
   if (rtl) cells.reverse();
   const colorwork = ch.col.some(row => row.some(v => v));
   const tok = cells.filter(c => c[0] !== 'ns').map(([s, col]) => { const d = SYMS.find(x => x.id === s); return (rs ? d.rs : d.ws) + (colorwork ? ' ' + LETTERS[col] : ''); });
   const runs = []; tok.forEach(t => { const l = runs[runs.length - 1]; if (l && l[0] === t) l[1]++; else runs.push([t, 1]); });
   const text = runs.map(([t, n]) => { const [a, ...rest] = t.split(' '); return a + (n > 1 ? n : '') + (rest.length ? ' (' + rest.join(' ') + ')' : ''); }).join(', ');
-  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: text || '—', sts: tok.length };
+  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (ch.rep ? ` · repeat stitches ${ch.rep.a}–${ch.rep.b} as needed` : ''), sts: tok.length };
 }
 function chWritten() {
   const { ch } = CH, cur = ch.done % ch.h, colorwork = ch.col.some(row => row.some(v => v));
-  const legend = colorwork ? `<div class="label" style="margin:8px 0">${ch.colors.map((c, i) => `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c};border:1px solid #d5cdbb;vertical-align:-1px"></span> ${LETTERS[i]}`).join(' &nbsp; ')}</div>` : '';
+  const legend = colorwork ? `<div class="label" style="margin:8px 0">${ch.colors.map((c, i) => `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c};border:1px solid #d5cdbb;vertical-align:-1px"></span> ${LETTERS[i]}${chYarnName(CH.p, ch, i) ? ' ' + esc(chYarnName(CH.p, ch, i)) : ''}`).join(' &nbsp; ')}</div>` : '';
   $('#ch-text').innerHTML = legend + Array.from({ length: ch.h }, (_, r) => { const t = rowText(ch, r); const on = CH.mode === 'knit' && r === cur;
     return `<div class="step" style="${on ? 'background:#fdf0cf;border-radius:12px;padding:10px 12px;margin:6px 0;border-top:0' : ''}"><h3>${t.head}<em>${t.sts} sts</em></h3><div style="margin-bottom:8px">${esc(t.text)}</div></div>`; }).join('');
 }
@@ -175,9 +208,11 @@ function chRowDone() {
 function chDialog(p, ch) {
   openDialog(`<h2>${ch ? 'Chart settings' : 'New chart'}</h2>
     <label class="field"><span>Name</span><input id="c-name" value="${esc(ch ? ch.name : '')}" placeholder="e.g. Yoke colorwork"></label>
-    <div class="two"><label class="field"><span>Stitches wide</span><input id="c-w" type="number" min="1" max="120" value="${ch ? ch.w : 20}"></label>
-    <label class="field"><span>Rows tall</span><input id="c-h" type="number" min="1" max="120" value="${ch ? ch.h : 20}"></label></div>
+    <div class="two"><label class="field"><span>Stitches wide</span><input id="c-w" type="number" min="1" max="400" value="${ch ? ch.w : 20}"></label>
+    <label class="field"><span>Rows tall</span><input id="c-h" type="number" min="1" max="400" value="${ch ? ch.h : 20}"></label></div>
     <label class="field"><span>Worked</span><select id="c-round"><option value="0" ${ch && !ch.round ? 'selected' : ''}>Flat (RS right-to-left, WS left-to-right)</option><option value="1" ${ch && ch.round ? 'selected' : ''}>In the round (every row right-to-left)</option></select></label>
+    ${ch ? `<div class="label" style="margin:4px 0 6px">Part of the chart repeats? Count stitches from the right edge, as on the printed chart. When following, you choose to repeat it again or continue each time you reach its end. Leave blank if nothing repeats.</div>
+    <div class="cf-fields3"><label class="field"><span>Repeat from stitch</span><input id="c-ra" type="number" min="1" value="${ch.rep ? ch.rep.a : ''}"></label><label class="field"><span>to stitch</span><input id="c-rb" type="number" min="1" value="${ch.rep ? ch.rep.b : ''}"></label></div>` : ''}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-ch="save" data-pid="${p.id}" data-id="${ch ? ch.id : ''}">Save</button></div>
     ${ch ? `<button class="btn" style="margin-top:10px;width:100%" data-ch="clear" data-pid="${p.id}" data-id="${ch.id}">Reset progress</button><button class="btn danger sm" style="margin-top:10px;width:100%" data-ch="delete" data-pid="${p.id}" data-id="${ch.id}">Delete chart</button>` : ''}`);
 }
@@ -189,20 +224,23 @@ function chAction(el) {
     new: () => chDialog(getProject(d.pid), null),
     settings: () => chDialog(CH.p, CH.ch),
     save: () => {
-      const p = getProject(d.pid), w = clampInt($('#c-w').value, 1, 120), h = clampInt($('#c-h').value, 1, 120), name = $('#c-name').value.trim() || 'Chart', round = $('#c-round').value === '1';
+      const p = getProject(d.pid), w = clampInt($('#c-w').value, 1, 400), h = clampInt($('#c-h').value, 1, 400), name = $('#c-name').value.trim() || 'Chart', round = $('#c-round').value === '1';
       p.charts = p.charts || [];
-      if (d.id) { const ch = p.charts.find(c => c.id === d.id); ch.name = name; ch.round = round; if (w !== ch.w || h !== ch.h) resizeChart(ch, w, h); save(); closeDialog(); if (CH && CH.ch === ch) chRenderAll(); else render(); }
-      else { const ch = newChart(name, w, h, round); p.charts.push(ch); save(); closeDialog(); location.hash = '#/chart/' + p.id + '/' + ch.id; }
+      if (d.id) { const ch = p.charts.find(c => c.id === d.id); ch.name = name; ch.round = round; if (w !== ch.w || h !== ch.h) resizeChart(ch, w, h);
+        const ra = parseInt($('#c-ra').value), rb = parseInt($('#c-rb').value); if (ra >= 1 && rb >= ra && rb <= ch.w) ch.rep = { a: ra, b: rb }; else delete ch.rep; save(); closeDialog(); if (CH && CH.ch === ch) chRenderAll(); else render(); }
+      else { const ch = newChart(name, w, h, round, chPalette(p)); p.charts.push(ch); save(); closeDialog(); location.hash = '#/chart/' + p.id + '/' + ch.id; }
     },
     clear: () => { const ch = getProject(d.pid).charts.find(c => c.id === d.id); ch.done = 0; ch.col_ = 0; save(); closeDialog(); if (CH) chSync(true); },
-    delete: () => { if (!confirm('Delete this chart?')) return; const p = getProject(d.pid); p.charts = p.charts.filter(c => c.id !== d.id); save(); closeDialog(); location.hash = '#/p/' + p.id; },
-    mode: () => { CH.mode = d.m; chRenderAll(); },
+    delete: () => { if (!confirm('Delete this chart?')) return; const p = getProject(d.pid); p.charts = p.charts.filter(c => c.id !== d.id); save(); closeDialog(); const h = '#/p/' + p.id; if (location.hash === h) render(); else location.hash = h; },
+    mode: () => { if (d.m === 'knit') return followChartOpen(CH.p.id, CH.ch.id); CH.mode = d.m; chRenderAll(); },
+    follow: () => followChartOpen(d.pid, d.id),
     sym: () => { CH.layer = 'sym'; CH.sym = d.id; tools(); },
     color: () => { CH.layer = 'col'; CH.col = +d.i; tools(); },
     zin: () => { CH.cs = Math.min(56, CH.cs + 4); chSync(); },
-    zout: () => { CH.cs = Math.max(10, CH.cs - 4); chSync(); },
+    zout: () => { CH.cs = Math.max(4, CH.cs - 4); chSync(); },
     mirror: () => { CH.mirror = !CH.mirror; tools(); },
     pan: () => { CH.pan = !CH.pan; tools(); },
+    overlay: async () => { CH.ov = ((CH.ov || 0) + 1) % 3; tools(); if (CH.ov) await chOvLoad(); chDraw(); },
     stitch: () => { const ch = CH.ch; ch.col_++; if (ch.col_ >= ch.w) return chRowDone(); save(); chSync(); },
     rowdone: chRowDone,
     pause: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); chBar(); },
@@ -237,6 +275,7 @@ document.addEventListener('click', e => { const t = e.target.closest('[data-ch]'
 document.addEventListener('input', e => {
   if (e.target.dataset.chcolor === undefined || !CH) return;
   CH.ch.colors[CH.col] = e.target.value; chDraw(); chWritten();
+  const yid = CH.ch.yarns && CH.ch.yarns[CH.col], y = yid && (CH.p.yarns || []).find(x => x.id === yid); if (y) { y.color = e.target.value; chSyncYarns(CH.p); } // a colour taken from a yarn changes that yarn too
   const sw = document.querySelector(`.swatch[data-i="${CH.col}"]`); if (sw) sw.style.background = e.target.value;
 });
 document.addEventListener('change', e => { if (e.target.dataset.chcolor !== undefined) save(); });

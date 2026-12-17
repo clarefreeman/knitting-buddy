@@ -16,8 +16,15 @@ function startSession(pid, sid) {
 function secPatternLinks(p, s) {
   const pats = p.patterns || []; if (!pats.length) return '';
   const own = pats.filter(x => x.sp && x.sp[s.id] && x.sp[s.id][0]), list = own.length ? own : pats;
-  return `<div class="secpats">${list.map(x => { const r = x.sp && x.sp[s.id], pg = r && r[0] ? ` · p. ${r[0]}${r[1] && r[1] !== r[0] ? '–' + r[1] : ''}` : '';
-    return `<button class="btn sm" data-act="open-pattern" data-pid="${p.id}" data-id="${x.id}" data-sid="${s.id}">${list.length > 1 || !own.length ? esc(x.name) : 'Open pattern'}${pg}</button>`; }).join('')}</div>`;
+  return `<div class="secpats">${list.map(x => { const l = pgList(x, s.id), pg = l.length ? ' · ' + pgText(l).replace(/^pages?/, 'p.') : '';
+    return `<button class="btn sm" data-act="open-pattern" data-pid="${p.id}" data-id="${x.id}" data-sid="${s.id}">${list.length > 1 || !own.length ? esc(x.name) : 'Open pattern'}${pg}</button>`; }).join('')}${secChartLinks(p, s, own).map(ch => `<button class="btn sm dark" data-act="follow-chart" data-pid="${p.id}" data-id="${ch.id}" data-sid="${s.id}">Follow chart${own.length && secCharts(p, s, own).length > 1 ? ' · ' + esc(ch.name) : ''}</button>`).join('')}</div>`;
+}
+// the app charts made from this section's pattern pages
+const secCharts = (p, s, own) => secChartLinks(p, s, own);
+function secChartLinks(p, s, own) {
+  const ids = [];
+  own.forEach(x => pgList(x, s.id).forEach(pg => { const c = x.cf && x.cf[pg]; if (c && c.chartId) ids.push(c.chartId); ((x.sc || {})[pg] || []).forEach(i => ids.push(i)); }));
+  return [...new Set(ids)].map(i => (p.charts || []).find(c => c.id === i)).filter(Boolean);
 }
 function selectedSection(p) {
   if (S.active && S.active.pid === p.id) return S.active.sid;
@@ -131,7 +138,9 @@ function homeView() {
     <div class="eyebrow">Projects</div>${cards}${archive}` : `<div class="card empty"><h2>No projects yet</h2><p>Start one, or load a sample to see what the stats look like.</p></div>`}
     <div class="btns"><button class="btn dark" data-act="new-project">New project</button><button class="btn" data-act="sample">Load sample</button></div>
     <div class="eyebrow" style="margin-top:22px">Your data</div><div class="card"><div class="label" style="margin-bottom:10px">Projects are stored in this browser only. Save a backup to move them to another device or keep a copy.</div>
-    <div class="btns"><button class="btn" data-bk="export">Back up</button><label class="btn" style="cursor:pointer">Restore<input type="file" accept="application/json,.json" hidden data-bk-import></label></div></div>`;
+    <div class="btns"><button class="btn" data-bk="export">Back up</button><label class="btn" style="cursor:pointer">Restore<input type="file" accept="application/json,.json" hidden data-bk-import></label></div>
+    <div class="label" style="margin:14px 0 10px">Or move a single project: open it and tap Export this project, then add the file here on another device. This adds a new project and never replaces anything.</div>
+    <label class="btn" style="cursor:pointer;width:100%">Import a project<input type="file" accept="application/json,.json" hidden data-bk-import-project></label></div>`;
 }
 
 function projectView(p) {
@@ -166,7 +175,7 @@ function projectView(p) {
     <div class="card" id="pj-knit">
       <div class="seg">${segs}</div>
       <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
-      <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
+      <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}${sideAt(p, curS, rowNow) ? ` · <b class="side-${sideAt(p, curS, rowNow)}">${sideAt(p, curS, rowNow)}</b>` : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
       ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><small>Edit note</small>` : '+ Add a note for this section'}</button>` : ''}
       ${curS ? secPatternLinks(p, curS) : ''}
@@ -200,6 +209,7 @@ function projectView(p) {
     <div class="eyebrow" id="pj-sessions">Sessions</div>
     <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
     <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">${ptype(p).noun[0].toUpperCase() + ptype(p).noun.slice(1)} unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
+    <div class="btns" style="margin:-8px 0 20px"><button class="btn" data-bk="export-project" data-id="${p.id}">Export this project</button></div>
     <div class="btns" style="margin-bottom:20px"><a class="btn" href="#/notes/${p.id}">Print notes</a><button class="btn" data-act="knit-again" data-id="${p.id}">Knit again</button></div>
     <button class="btn danger sm" style="width:100%;margin-bottom:28px" data-act="delete-project" data-id="${p.id}">Delete project</button>`;
 }

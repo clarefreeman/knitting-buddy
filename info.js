@@ -11,7 +11,7 @@ const iToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 const iFmt = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 function infoEnsure(p) {
-  p.yarns = p.yarns || []; p.needles = p.needles || []; p.patternGauge = p.patternGauge || { s: '', r: '', note: '' }; p.yarnUnit = p.yarnUnit || 'g';
+  p.yarns = p.yarns || []; p.yarns.forEach(yarnSplit); p.needles = p.needles || []; p.patternGauge = p.patternGauge || { s: '', r: '', note: '' }; p.yarnUnit = p.yarnUnit || 'g';
   p.sections.forEach(s => { s.yarn = s.yarn || {}; });
 }
 const infoStart = p => { if (p.startDate) return iDate(p.startDate); const first = p.logs.length ? Math.min(...p.logs.map(l => l.start)) : 0; return first ? new Date(first) : null; };
@@ -49,18 +49,50 @@ function infoTotals(p) {
 
 const iField = (label, path, val, o = {}) => `<label class="field"><span>${label}</span><input data-ip="${path}" ${o.type === 'date' ? 'type="date"' : o.num ? 'type="number" inputmode="decimal" step="any" min="0"' : ''} value="${esc(val ?? '')}" placeholder="${esc(o.ph || '')}"></label>`;
 
+// ---------- yarn details shared by the setup wizard and the Details page ----------
+const YARN_WEIGHTS = ['Lace', 'Fingering', 'Sport', 'DK', 'Worsted', 'Aran', 'Bulky', 'Super bulky'];
+// older yarns kept weight and fibre in one box ("DK merino"): split it the first time it is seen
+function yarnSplit(y) {
+  if (y.fibre !== undefined) return y;
+  const t = String(y.weight || '').trim(), m = [...YARN_WEIGHTS].sort((a, b) => b.length - a.length).find(w => new RegExp('(^|[^a-z])' + w + '([^a-z]|$)', 'i').test(t));
+  if (m) { y.fibre = t.replace(new RegExp(m, 'i'), '').replace(/\s+/g, ' ').replace(/^[\s,·\-]+|[\s,·\-]+$/g, ''); y.weight = m; } else { y.fibre = t; y.weight = ''; }
+  return y;
+}
+const yarnDesc = y => [y.weight, y.fibre].filter(Boolean).join(' · ');
+// yarns held together as one strand: a symmetrical "held" list of ids on each yarn
+function yarnToggleHeld(yarns, i, j) {
+  const a = yarns[i], b = yarns[j]; if (!a || !b || i === j) return; a.held = a.held || []; b.held = b.held || [];
+  if (a.held.includes(b.id)) { a.held = a.held.filter(x => x !== b.id); b.held = b.held.filter(x => x !== a.id); } else { a.held.push(b.id); b.held.push(a.id); }
+}
+const yarnGroupColors = (p, y) => [y, ...(y.held || []).map(id => (p.yarns || []).find(x => x.id === id)).filter(Boolean)].map(x => x.color).filter(Boolean);
+// one round thumbnail for a colour; yarns held together are split with a diagonal slash
+function splitSwatch(cols, cls) {
+  const n = cols.length; let bg = n ? cols[0] : '#e6e1d3';
+  if (n > 1) bg = `linear-gradient(135deg, ${cols.map((c, i) => `${c} ${(i * 100 / n).toFixed(1)}% ${((i + 1) * 100 / n).toFixed(1)}%`).join(', ')})`;
+  return `<span class="sw-split ${cls || ''}" style="background:${bg}">${n > 1 ? cols.slice(1).map((c, i) => `<i style="--p:${((i + 1) * 100 / n).toFixed(1)}%"></i>`).join('') : ''}</span>`;
+}
+const yarnUnhold = (yarns, id) => yarns.forEach(y => { if (y.held) y.held = y.held.filter(x => x !== id); });
+// weight, fibre, colour and "held with" for yarn i; inp = the attribute inputs use (data-wp / data-ip), act = the one buttons use (data-w / data-in)
+function yarnExtraHTML(yarns, i, inp, act) {
+  const y = yarns[i], others = yarns.map((o, j) => [o, j]).filter(([, j]) => j !== i);
+  return `<div class="two"><label class="field"><span>Weight</span><select ${inp}="yarns.${i}.weight"><option value="">Not set</option>${YARN_WEIGHTS.map(w => `<option ${y.weight === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
+    <label class="field"><span>Fibre content</span><input ${inp}="yarns.${i}.fibre" value="${esc(y.fibre || '')}" placeholder="e.g. 80% merino, 20% nylon"></label></div>
+    <div class="wz-col"><input type="color" ${inp}="yarns.${i}.color" value="${esc(y.color || '#cccccc')}" aria-label="Colour"><span class="label">${y.color ? 'Colour chosen — charts can use it' : 'Colour (optional) — pick one to use it in charts'}</span>${y.color ? `<button class="btn sm" ${act}="yarnclear" data-i="${i}">Clear</button>` : ''}</div>
+    ${others.length ? `<div class="field" style="margin-bottom:6px"><span>Held together with</span><div class="wz-chips">${others.map(([o, j]) => `<button class="btn sm ${(y.held || []).includes(o.id) ? 'dark' : ''}" ${act}="held" data-i="${i}" data-j="${j}">${esc((o.name || '').trim() || 'Yarn ' + (j + 1))}</button>`).join('')}</div></div>` : ''}`;
+}
+
 function infoView(p) {
   infoEnsure(p); const u = p.yarnUnit, unit = p.unit || 'cm', L = unit === 'in' ? 4 : 10, st = infoStart(p);
   const yarns = p.yarns.map((y, i) => `<div class="card wz-card">
     <div class="head-row"><input class="wz-title" data-ip="yarns.${i}.name" value="${esc(y.name)}" placeholder="Brand · colourway" aria-label="Yarn name"><button class="btn sm" data-in="rmyarn" data-i="${i}">Remove</button></div>
-    ${iField('Weight / fibre (optional)', `yarns.${i}.weight`, y.weight, { ph: 'e.g. DK merino' })}
+    ${yarnExtraHTML(p.yarns, i, 'data-ip', 'data-in')}
     <div class="two">${iField('Grams per skein', `yarns.${i}.skein`, y.skein, { num: true })}${iField('Metres per skein', `yarns.${i}.yds`, y.yds, { num: true })}</div></div>`).join('');
   const needles = p.needles.map((n, i) => `<div class="card wz-card">
     <div class="head-row"><b style="font-size:17px">${n.mm ? n.mm + ' mm' : 'Needles'}</b><button class="btn sm" data-in="rmneedle" data-i="${i}">Remove</button></div>
     <div class="two">${iField('Size (mm)', `needles.${i}.mm`, n.mm, { num: true })}<label class="field"><span>Type</span><select data-ip="needles.${i}.type">${NEEDLE_TYPES.map(t => `<option ${n.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <div class="two">${iField(`Length (cm)`, `needles.${i}.len`, n.len, { num: true })}${iField('Note', `needles.${i}.note`, n.note, { ph: 'e.g. ribbing' })}</div></div>`).join('');
   const secs = p.sections.map((s, si) => `<div class="card wz-card"><h2>${esc(s.name)}</h2>
-    ${(s.parts || []).length ? `<div class="label" style="margin-bottom:10px">${s.parts.map(pt => (pt.type === 'rows' ? pt.val + ' rows' : 'until ' + pt.val + ' ' + (p.unit || 'cm')) + (pt.note ? ' (' + esc(pt.note) + ')' : '')).join(' → ')}</div>` : ''}
+    ${(s.parts || []).length ? `<div class="label" style="margin-bottom:10px">${s.parts.map(pt => partWhat(pt, p.unit, s) + (pt.note ? ' (' + esc(pt.note) + ')' : '')).join(' → ')}</div>` : ''}
     ${p.needles.length ? `<label class="field"><span>Needles</span><select data-ip="sections.${si}.needleId"><option value="">—</option>${p.needles.map(n => `<option value="${n.id}" ${s.needleId === n.id ? 'selected' : ''}>${n.mm ? n.mm + ' mm' : 'Needles'} ${esc(n.type || '')}${n.note ? ' · ' + esc(n.note) : ''}</option>`).join('')}</select></label>` : ''}
     ${p.yarns.length ? `<div class="two">${p.yarns.map(y => iField(`${esc(y.name || 'Yarn')} used (${u})`, `sections.${si}.yarn.${y.id}`, s.yarn[y.id], { num: true })).join('')}</div>` : '<div class="label">Add a yarn to record how much this section used.</div>'}</div>`).join('');
   return `<a class="back" href="#/p/${p.id}">‹ ${esc(p.name)}</a>
@@ -87,7 +119,7 @@ function detailsCard(p) {
     p.size ? ['Size', esc(p.size)] : null,
     st || fb ? ['Dates', `${st ? 'Started ' + iFmt(st) : ''}${st && fb ? ' · ' : ''}${fb ? 'Finish by ' + iFmt(fb) : ''}`] : null,
     cd ? ['', cd] : null,
-    p.yarns.length ? ['Yarn', p.yarns.map(y => esc(y.name || 'Yarn')).join(', ')] : null,
+    p.yarns.length ? ['Yarn', p.yarns.map(y => esc(y.name || 'Yarn') + (yarnDesc(y) ? ' (' + esc(yarnDesc(y)) + ')' : '')).join(', ')] : null,
     all ? ['Yarn used', `${fmtNum(all)} ${u}`] : null,
     p.needles.length ? ['Needles', p.needles.map(n => (n.mm ? n.mm + ' mm' : '?') + (n.type ? ' ' + n.type.toLowerCase() : '')).join(', ')] : null,
     iNum(p.patternGauge.s) || iNum(p.patternGauge.r) ? ['Pattern gauge', `${p.patternGauge.s || '–'} sts × ${p.patternGauge.r || '–'} rows / ${p.unit === 'in' ? 4 : 10} ${p.unit || 'cm'}`] : null
@@ -101,7 +133,7 @@ function iSet(p, path, val) { const k = path.split('.'); let o = p; for (let i =
 const infoP = () => { const m = location.hash.match(/^#\/info\/([^/]+)/); return m ? getProject(m[1]) : null; };
 document.addEventListener('input', e => {
   const path = e.target.dataset.ip, p = infoP(); if (!path || !p) return;
-  iSet(p, path, e.target.value); save();
+  iSet(p, path, e.target.value); save(); if (/\.color$/.test(path) && typeof chSyncYarns === 'function') chSyncYarns(p);
   const set = (id, html) => { const el = $('#' + id); if (el) el.innerHTML = html; };
   set('info-cd', esc(infoCountdown(p))); set('info-cmp', esc(infoCompare(p))); set('info-totals', infoTotals(p));
 });
@@ -112,8 +144,10 @@ document.addEventListener('change', e => {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-in]'); const p = infoP(); if (!t || !p) return; e.preventDefault(); const a = t.dataset.in, i = +t.dataset.i;
   if (a === 'unit') p.yarnUnit = t.dataset.v;
-  else if (a === 'addyarn') p.yarns.push({ id: uid(), name: '', weight: '', skein: '', yds: '' });
-  else if (a === 'rmyarn') { const y = p.yarns[i]; if (p.sections.some(s => iNum((s.yarn || {})[y.id])) && !confirm(`Remove “${y.name || 'this yarn'}” and the amounts recorded for it?`)) return; p.sections.forEach(s => { delete (s.yarn || {})[y.id]; }); p.yarns.splice(i, 1); }
+  else if (a === 'addyarn') p.yarns.push({ id: uid(), name: '', weight: '', fibre: '', skein: '', yds: '' });
+  else if (a === 'rmyarn') { const y = p.yarns[i]; if (p.sections.some(s => iNum((s.yarn || {})[y.id])) && !confirm(`Remove “${y.name || 'this yarn'}” and the amounts recorded for it?`)) return; p.sections.forEach(s => { delete (s.yarn || {})[y.id]; }); yarnUnhold(p.yarns, y.id); p.yarns.splice(i, 1); }
+  else if (a === 'held') yarnToggleHeld(p.yarns, i, +t.dataset.j);
+  else if (a === 'yarnclear') delete p.yarns[i].color;
   else if (a === 'addneedle') p.needles.push({ id: uid(), mm: '', type: 'Circular', len: '', note: '' });
   else if (a === 'rmneedle') { const n = p.needles[i]; p.sections.forEach(s => { if (s.needleId === n.id) s.needleId = ''; }); p.needles.splice(i, 1); }
   save(); infoRender(p);
@@ -121,10 +155,23 @@ document.addEventListener('click', e => {
 
 // ---------- section parts ("6 rows, then knit until 12 cm"): where you are now ----------
 function partEst(p, s, pt) {
-  if (pt.type === 'rows') return Math.round(iNum(pt.val));
+  if (pt.type !== 'length') return partCount(s, pt, x => partEst(p, s, x));
   const g = (p.gauges || []).find(x => x.id === s.gid) || (p.gauges || [])[0]; if (!g || !iNum(pt.val)) return 0;
   const a = p.gaugeBasis === 'pre' ? 'pre' : 'post', b = a === 'pre' ? 'post' : 'pre', r = iNum(g[a].r) || iNum(g[b].r);
   return r ? Math.round(iNum(pt.val) / (p.unit === 'in' ? 4 : 10) * r) : 0;
+}
+// flat sections: which side the row you're about to work is on (RS / WS). A step can say which side it starts on; steps that don't carry on from the one before.
+function sideAt(p, s, rowNow) {
+  if (s.work !== 'flat') return '';
+  let start = 0, side = '';
+  for (const pt of s.parts || []) {
+    const len = pt.actual != null ? pt.actual : partEst(p, s, pt);
+    if (pt.side) side = pt.side;
+    if (rowNow < start + len || pt === s.parts[s.parts.length - 1]) { if (!side) return ''; const flip = (rowNow - start) % 2; return flip ? (side === 'RS' ? 'WS' : 'RS') : side; }
+    if (side && len % 2) side = side === 'RS' ? 'WS' : 'RS';
+    start += len;
+  }
+  return '';
 }
 // rowNow = rows already done in this section (the same number the counter shows, minus one)
 function partsPanel(p, s, rowNow) {
@@ -132,9 +179,10 @@ function partsPanel(p, s, rowNow) {
   let start = 0, curK = -1;
   const rows = parts.map((pt, k) => {
     const len = pt.actual != null ? pt.actual : partEst(p, s, pt), end = start + len, done = pt.actual != null || (len > 0 && rowNow >= end), isCur = !done && curK < 0; if (isCur) curK = k;
-    const what = pt.type === 'rows' ? `${pt.val} rows` : `Knit until ${pt.val} ${p.unit || 'cm'}`, span = len ? `rows ${start + 1}–${end}${pt.type === 'length' && pt.actual == null ? ' (est.)' : ''}` : '';
+    const tm = partTimes(pt), blk = partBlock(s, pt, x => partEst(p, s, x)), within = isCur && (tm > 1 || pt.type === 'every' || pt.type === 'short') && blk ? Math.min(tm, Math.floor(Math.max(0, rowNow - start) / blk) + 1) : 0;
+    const what = pt.type === 'length' ? `Knit until ${pt.val} ${p.unit || 'cm'}` : pt.type === 'every' ? `Every ${pt.val}${+pt.val > 1 ? 'th' : ''} row × ${tm}` : pt.type === 'again' ? `Repeat the step before × ${tm}` : pt.type === 'short' ? `Short rows: ${pt.val} × ${tm}` : tm > 1 ? `${pt.val} rows × ${tm}` : `${pt.val} rows`, rIn = within ? Math.max(0, rowNow - start) % blk + 1 : 0, extra = within ? (pt.type === 'short' ? ` · short row ${rIn} of ${blk}${rIn === blk ? ' · last one before the next pass' : ''}${tm > 1 ? ` · pass ${within} of ${tm}` : ''}` : pt.type === 'every' ? ` · ${within} of ${tm} · ${rIn === blk ? 'shape this row' : 'shape in ' + (blk - rIn + 1) + ' rows'}` : ` · pass ${within} of ${tm}, row ${rIn} of ${blk}`) : '', span = len ? `rows ${start + 1}–${end}${pt.type === 'length' && pt.actual == null ? ' (est.)' : ''}` : '';
     const btn = pt.type === 'length' && isCur ? `<button class="btn sm" data-act="part-done" data-sid="${s.id}" data-k="${k}" data-n="${Math.max(0, rowNow - start)}">Reached it</button>` : pt.actual != null && pt.type === 'length' ? `<button class="btn sm" data-act="part-undo" data-sid="${s.id}" data-k="${k}">Undo</button>` : '';
-    const row = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b>${what}</b>${pt.note ? ` · ${esc(pt.note)}` : ''}<span class="label">${span}</span></div>${btn}</div>`;
+    const row = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b>${what}</b>${pt.note ? ` · ${esc(pt.note)}` : ''}<span class="label">${span}${pt.side && s.work === 'flat' ? ` · starts on ${pt.side}` : ''}${extra}</span></div>${btn}</div>`;
     start = end; return row;
   }).join('');
   return `<div class="parts">${rows}</div>`;

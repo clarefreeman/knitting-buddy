@@ -1,7 +1,10 @@
 // ---------- project setup wizard ----------
 // Steps: Basics → Gauge → Sections → Details (size each section, by rows or by length) → Review.
 // Everything but the section names is optional. Section sizes in "length" mode are turned into rows with that section's gauge.
-const WZ_STEPS = ['Basics', 'Materials', 'Gauge', 'Sections', 'Details', 'Pattern', 'Review'];
+// the Colours and Charts steps only appear when the matching feature is switched on in Basics
+const WZ_ALL = [['Basics', d => wizBasics(d)], ['Materials', d => wizMaterials(d)], ['Colours', d => wizColours(d), d => d.features.colorwork], ['Gauge', d => wizGauge(d)], ['Sections', d => wizSections(d)],
+  ['Details', d => wizDetails(d)], ['Pattern', d => wizPattern(d)], ['Charts', d => wizCharts(d), d => d.features.charts], ['Review', d => wizReview(d)]];
+const wzSteps = d => WZ_ALL.filter(s => !s[2] || s[2](d));
 const GTYPES = ['Stockinette', 'Ribbing', 'Colorwork', 'In pattern', 'Other'];
 let WZ = null;
 
@@ -13,7 +16,7 @@ const wGauge = (d, s) => d.gauges.find(g => g.id === s.gid) || d.gauges[0];
 function wGval(d, g, k) { const a = d.basis === 'pre' ? 'pre' : 'post', b = a === 'pre' ? 'post' : 'pre'; return wNum(g[a][k]) || wNum(g[b][k]); }
 function wCalcRows(d, s) { const g = wGauge(d, s), gr = g && wGval(d, g, 'r'), len = wNum(s.length); return gr && len ? Math.round(len / wRef(d) * gr) : 0; }
 // a section can be a list of parts: "6 rows of ribbing, then knit until 12 cm"
-function wPartRows(d, s, pt) { if (pt.type === 'rows') return Math.round(wNum(pt.val)); const g = wGauge(d, s), gr = g && wGval(d, g, 'r'); return gr && wNum(pt.val) ? Math.round(wNum(pt.val) / wRef(d) * gr) : 0; }
+function wPartRows(d, s, pt) { if (pt.type !== 'length') return partCount(s, pt, x => wPartRows(d, s, x)); const g = wGauge(d, s), gr = g && wGval(d, g, 'r'); return gr && wNum(pt.val) ? Math.round(wNum(pt.val) / wRef(d) * gr) : 0; }
 const wTarget = (d, s) => (s.mode === 'steps' ? (s.parts || []).reduce((a, pt) => a + wPartRows(d, s, pt), 0) : s.mode === 'length' ? wCalcRows(d, s) : Math.round(wNum(s.rows)));
 const wAvgSts = s => (s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? Math.round((wNum(s.stsA) + wNum(s.stsB)) / 2) : Math.round(wNum(s.sts)));
 
@@ -25,7 +28,7 @@ function wizInit(key) {
   const tpl = 'Top-down raglan';
   const d = p ? {
     name: p.name, type: p.type || 'sweater', status: projStatus(p), unit: p.unit || 'cm', est: p.estHours || '', basis: p.gaugeBasis || 'post', tpl: '',
-    gauges: JSON.parse(JSON.stringify(p.gauges || [])), pg: { s: '', r: '', note: '', ...(p.patternGauge || {}) }, size: p.size || '', sizeIdx: p.sizeIdx != null ? p.sizeIdx + 1 : '', yarns: JSON.parse(JSON.stringify(p.yarns || [])), needles: JSON.parse(JSON.stringify(p.needles || [])), pats: (p.patterns || []).map(x => ({ id: x.id, name: x.name, type: x.type, pages: x.pages || 1, sp: JSON.parse(JSON.stringify(x.sp || {})) })), removed: [],
+    gauges: JSON.parse(JSON.stringify(p.gauges || [])), pg: { s: '', r: '', note: '', ...(p.patternGauge || {}) }, size: p.size || '', sizeIdx: p.sizeIdx != null ? p.sizeIdx + 1 : '', yarns: JSON.parse(JSON.stringify(p.yarns || [])), needles: JSON.parse(JSON.stringify(p.needles || [])), pats: (p.patterns || []).map(x => ({ id: x.id, name: x.name, type: x.type, pages: x.pages || 1, sp: JSON.parse(JSON.stringify(x.sp || {})), pg: JSON.parse(JSON.stringify(x.pg || {})) })), removed: [],
     sections: p.sections.map(s => ({
       done: '', note: s.note || '', kind: s.kind || '', work: s.work || '', estH: s.estH || '', needleMm: ((p.needles || []).find(n => n.id === s.needleId) || {}).mm || '', parts: JSON.parse(JSON.stringify(s.parts || [])),
       id: s.id, name: s.name, mode: s.mode || 'rows', rows: s.mode === 'length' ? (s.rows || '') : (s.target || ''), length: s.length || '', gid: s.gid || '',
@@ -34,6 +37,9 @@ function wizInit(key) {
   } : { name: '', type: 'sweater', status: 'planned', unit: 'cm', est: '', basis: 'post', tpl, gauges: [], pg: { s: '', r: '', note: '' }, size: '', sizeIdx: '', yarns: [], needles: [], pats: [], removed: [], sections: wTplSections(tpl) };
   if (key === 'new' && WZ_SEED) { Object.assign(d, WZ_SEED, { tpl: DRAFT_TPL }); d.seedSecs = JSON.parse(JSON.stringify(d.sections)); WZ_SEED = null; }
   if (!d.gauges.length) d.gauges.push(newGauge('Stockinette'));
+  d.yarns.forEach(yarnSplit);
+  d.features = p ? (p.features ? { ...p.features } : { colorwork: (p.yarns || []).some(y => y.color), charts: (p.charts || []).length > 0 }) : (d.features || { colorwork: false, charts: false });
+  d.newCharts = [];
   WZ = { key, step: 0, d };
 }
 const wBlank = name => ({ id: uid(), name, done: '', note: '', kind: '', work: '', estH: '', needleMm: '', parts: [], mode: 'rows', rows: '', length: '', gid: '', stsMode: 'same', sts: '', stsA: '', stsB: '' });
@@ -52,12 +58,15 @@ function wizBasics(d) {
     ${WZ.key === 'new' ? `<label class="field"><span>Start from</span><select data-wsel="tpl">${tpl}</select></label>` : ''}
     <label class="field"><span>Status</span><select data-wp="status">${STATUSES.map(s => `<option value="${s[0]}" ${d.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></label>
     <div class="field"><span>Units</span>${wSeg('unit', d.unit, [['cm', 'Centimetres'], ['in', 'Inches']])}</div>
+    <div class="field"><span>Features — switch on what this project needs</span>
+      <div class="wz-feats"><button class="btn ${d.features.colorwork ? 'dark' : ''}" data-w="feat" data-v="colorwork" aria-pressed="${d.features.colorwork}">Colorwork</button><button class="btn ${d.features.charts ? 'dark' : ''}" data-w="feat" data-v="charts" aria-pressed="${d.features.charts}">Charts</button></div>
+      <div class="wz-hint" style="margin:8px 0 0">${d.features.colorwork ? 'Colorwork adds a step to pick the yarn colours, so your charts start with them. ' : ''}${d.features.charts ? 'Charts adds a step to set up stitch or colour charts.' : ''}${d.features.colorwork || d.features.charts ? '' : 'Colorwork adds a colours step; Charts adds a chart step. You can switch them on later.'}</div></div>
     ${wf('Your own time guess, in hours (for the share card)', 'est', d.est, { num: true })}</div>`;
 }
 function wizMaterials(d) {
   const types = typeof NEEDLE_TYPES !== 'undefined' ? NEEDLE_TYPES : ['Circular', 'DPN', 'Straight', 'Interchangeable'];
   const yarns = d.yarns.map((y, i) => `<div class="card wz-card"><div class="head-row"><input class="wz-title" data-wp="yarns.${i}.name" value="${esc(y.name)}" placeholder="Brand · colourway" aria-label="Yarn name"><button class="btn sm" data-w="rmyarn" data-i="${i}">Remove</button></div>
-    ${wf('Weight / fibre (optional)', `yarns.${i}.weight`, y.weight, { ph: 'e.g. DK merino' })}
+    ${yarnExtraHTML(d.yarns, i, 'data-wp', 'data-w')}
     <div class="two">${wf('Grams per skein', `yarns.${i}.skein`, y.skein, { num: true })}${wf('Metres per skein', `yarns.${i}.yds`, y.yds, { num: true })}</div></div>`).join('');
   const needles = d.needles.map((n, i) => `<div class="card wz-card"><div class="head-row"><b style="font-size:17px">${n.mm ? esc(n.mm) + ' mm' : 'Needles'}</b><button class="btn sm" data-w="rmneedle" data-i="${i}">Remove</button></div>
     <div class="two">${wf('Size (mm)', `needles.${i}.mm`, n.mm, { num: true })}<label class="field"><span>Type</span><select data-wp="needles.${i}.type">${types.map(t => `<option ${n.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
@@ -68,6 +77,50 @@ function wizMaterials(d) {
     <div class="wz-hint" style="margin-bottom:0">Used for repeat counts like “another 4 (4, 5, 5, 6) times” in the pattern viewer.</div></div>
     <div class="eyebrow">Yarn</div>${yarns}<button class="btn sm" data-w="addyarn" style="margin-bottom:14px">+ Add a yarn</button>
     <div class="eyebrow">Needles</div>${needles}<button class="btn sm" data-w="addneedle" style="margin-bottom:14px">+ Add needles</button>`;
+}
+function wizColours(d) {
+  // yarns held together are one colour in a chart, so they share a card and one split thumbnail
+  const pal = chPalette(d), seen = new Set(), groups = [];
+  d.yarns.forEach((y, i) => {
+    if (seen.has(y.id)) return; const g = [], q = [i];
+    while (q.length) { const k = q.shift(), m = d.yarns[k]; if (seen.has(m.id)) continue; seen.add(m.id); g.push(k); (m.held || []).forEach(id => { const j = d.yarns.findIndex(x => x.id === id); if (j >= 0) q.push(j); }); }
+    groups.push(g);
+  });
+  const row = (y, i, solo) => `<div class="wz-mem"><div class="head-row"><input class="wz-title" data-wp="yarns.${i}.name" value="${esc(y.name)}" placeholder="Brand · colourway" aria-label="Yarn name"><button class="btn sm" data-w="rmyarn" data-i="${i}">Remove</button></div>
+      <div class="wz-col"><input type="color" data-wp="yarns.${i}.color" value="${esc(y.color || '#cccccc')}" aria-label="Colour of ${esc(y.name || 'this yarn')}"><span class="label">${y.color ? (solo ? '' : 'Colour of this strand') : 'Pick this yarn\'s colour — or tap one below'}</span></div>
+      <div class="wz-pre">${DEFAULT_COLORS.map(c => `<button class="wz-dot" style="background:${c}" data-w="yarncolor" data-i="${i}" data-v="${c}" aria-label="Use ${c}"></button>`).join('')}</div></div>`;
+  const cards = groups.map(g => {
+    const ys = g.map(i => d.yarns[i]), lead = ys.find(y => pal.includes(y)), k = lead ? pal.indexOf(lead) : -1, cols = ys.map(y => y.color).filter(Boolean);
+    const title = ys.map(y => (y.name || '').trim() || 'Yarn').join(' + '), held = ys.length > 1;
+    return `<div class="card wz-card"><div class="wz-gh">${splitSwatch(cols, 'big')}<div><b>${esc(title)}</b><div class="label">${k >= 0 ? `Colour ${LETTERS[k]} in your charts${held ? ' · held together' : ''}` : 'No colour yet'}</div></div></div>
+      ${g.map(i => row(d.yarns[i], i, !held)).join('')}</div>`;
+  }).join('');
+  return `<p class="wz-sub">The yarns you'll knit with, and what colour each one is. These are the same yarns as on the Materials step: a chart starts with them as colours A, B, C… and keeps its colours in step with the yarn. Yarns held together share one thumbnail.</p>
+    ${cards || '<div class="label" style="margin:0 4px 12px">No yarns yet — add the colours you\'ll use.</div>'}
+    <button class="btn sm" data-w="addyarn" style="margin-bottom:14px">+ Add a colour</button>
+    <div class="wz-hint">Only yarns with a colour set appear in charts (up to 8). The order here is the order of the letters.</div>`;
+}
+function wizCharts(d) {
+  const p = WZ.key !== 'new' && getProject(WZ.key), have = p ? (p.charts || []) : [], pal = d.features.colorwork ? chPalette(d) : [];
+  const old = have.length ? `<div class="eyebrow">Already in this project</div><div class="card">${have.map(c => `<div class="wz-sum"><b>${esc(c.name)}</b><span class="label">${c.w} × ${c.h} · ${c.round ? 'in the round' : 'flat'}</span></div>`).join('')}</div>` : '';
+  const cards = d.newCharts.map((c, i) => {
+    if (!c.from) c.from = d.pats.length ? 'page' : 'blank';
+    if (c.from === 'page' && !d.pats.some(x => x.id === c.pat)) { c.pat = d.pats.length ? d.pats[0].id : ''; c.page = c.page || 1; }
+    const pat = c.from === 'page' && d.pats.find(x => x.id === c.pat);
+    const src = d.pats.length ? `<div class="field"><span>Start from</span>${wSeg(`newCharts.${i}.from`, c.from, [['page', 'A pattern page'], ['blank', 'A blank chart']])}</div>` : '';
+    const where = pat ? `${d.pats.length > 1 ? `<label class="field"><span>Pattern</span><select data-wp="newCharts.${i}.pat" data-wr="1">${d.pats.map(x => `<option value="${x.id}" ${x.id === c.pat ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+      <div class="wz-pgrow"><label class="field"><span>Which page has the chart?</span><input type="number" min="1" max="${pat.pages || 1}" data-wp="newCharts.${i}.page" data-wr="1" value="${esc(c.page || 1)}"></label>
+      <div class="wp-cell" style="width:90px"><div class="wp-th"><img alt="" data-th="${pat.id}:${clampInt(c.page, 1, pat.pages || 1)}"></div></div></div>
+      <div class="wz-hint">I'll find the grid on that page and read every square as dark or light, so the chart is ready to follow. Squares I'm unsure of can be checked afterwards (Follow, then Check). Size, and which squares are which colour, come from the page.</div>` : `<div class="two">${wf('Stitches wide', `newCharts.${i}.w`, c.w, { num: true })}${wf('Rows tall', `newCharts.${i}.h`, c.h, { num: true })}</div>`;
+    return `<div class="card wz-card"><div class="head-row"><input class="wz-title" data-wp="newCharts.${i}.name" value="${esc(c.name)}" placeholder="e.g. Yoke colorwork" aria-label="Chart name"><button class="btn sm" data-w="rmchart" data-i="${i}">Remove</button></div>
+    ${src}${where}
+    <div class="field"><span>Worked</span>${wSeg(`newCharts.${i}.round`, c.round, [['1', 'In the round'], ['0', 'Flat']])}</div>
+    ${pal.length ? `<div class="label">Starts with your colours: ${pal.map((y, k) => `${splitSwatch(yarnGroupColors(d, y))} ${LETTERS[k]}${yarnLabel(d, y) ? ' ' + esc(yarnLabel(d, y)) : ''}`).join(' &nbsp; ')}</div>` : ''}</div>`;
+  }).join('');
+  return `<p class="wz-sub">Set up the charts you'll follow. Each starts blank at the size you give, with your yarn colours ready to paint. Draw it in the chart editor afterwards.</p>
+    ${old}${d.newCharts.length ? '<div class="eyebrow">New</div>' : ''}${cards}
+    <button class="btn sm" data-w="addchart" style="margin-bottom:14px">+ Add a chart</button>
+    <div class="wz-hint">To make a chart from a PDF page, attach the pattern on the Pattern step first, then choose “A pattern page” here.</div>`;
 }
 function wizGauge(d) {
   const L = wRef(d), u = d.unit;
@@ -93,9 +146,19 @@ function wizSections(d) {
     <div class="card">${rows || '<div class="label">No sections yet.</div>'}<button class="btn sm" style="margin-top:10px" data-w="addsec">+ Add a section</button></div>`;
 }
 function wParts(d, s, i) {
-  const u = d.unit, list = (s.parts || []).map((pt, k) => `<div class="wz-part"><div class="head-row" style="margin-bottom:6px"><b>${k + 1}. ${pt.type === 'rows' ? 'Rows' : 'Knit until it measures'}</b><button class="btn sm" data-w="rmpart" data-i="${i}" data-k="${k}" aria-label="Remove part">✕</button></div>
-    <div class="two">${wf(pt.type === 'rows' ? 'How many rows' : `Length (${u})`, `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('Note (optional)', `sections.${i}.parts.${k}.note`, pt.note, { ph: pt.type === 'rows' ? 'e.g. rows 1–6' : 'e.g. until 12 cm' })}</div></div>`).join('');
-  return `${list || '<div class="label" style="margin-bottom:8px">Add the parts in the order you\'ll knit them.</div>'}<div class="wz-chips"><button class="btn sm" data-w="addpart" data-i="${i}" data-v="rows">+ Rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="length">+ Until length</button></div><div class="wz-hint" data-hint="p" data-i="${i}"></div>`;
+  const u = d.unit, T = { rows: partTimes, every: partTimes }, title = pt => pt.type === 'short' ? 'Short rows' : pt.type === 'every' ? 'Shape every few rows' : pt.type === 'again' ? 'Repeat the step before' : pt.type === 'rows' ? (partTimes(pt) > 1 ? 'Rows, repeated' : 'Rows') : 'Knit until it measures';
+  const list = (s.parts || []).map((pt, k) => {
+    const fields = pt.type === 'every' ? `${wf('Every … rows', `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('How many times', `sections.${i}.parts.${k}.times`, pt.times || '', { num: true })}`
+      : pt.type === 'again' ? wf('Repeat it this many more times', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })
+      : pt.type === 'short' ? `${wf('Short rows per pass (e.g. 2 = WS + RS)', `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('Passes in total', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })}`
+      : pt.type === 'rows' ? `${wf('Rows in the block', `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('Times worked in total', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })}`
+      : wf(`Length (${u})`, `sections.${i}.parts.${k}.val`, pt.val, { num: true });
+    const ph = pt.type === 'short' ? 'e.g. GSR, knit until 6 sts past the previous turn' : pt.type === 'every' ? 'e.g. increase 1 st each end' : pt.type === 'again' ? 'e.g. rows 1–4 again' : pt.type === 'rows' ? 'e.g. rows 1–6' : 'e.g. until 12 cm';
+    const side = s.work === 'flat' ? `<div class="field"><span>First row of this step is</span>${wSeg(`sections.${i}.parts.${k}.side`, pt.side || '', [['', 'Carry on'], ['RS', 'Right side'], ['WS', 'Wrong side']])}</div>` : '';
+    return `<div class="wz-part"><div class="head-row" style="margin-bottom:6px"><b>${k + 1}. ${title(pt)}</b><button class="btn sm" data-w="rmpart" data-i="${i}" data-k="${k}" aria-label="Remove part">✕</button></div>
+    <div class="two" ${pt.type === 'again' ? 'style="grid-template-columns:1fr"' : ''}>${fields}</div><div class="two" style="grid-template-columns:1fr">${wf('Note (optional)', `sections.${i}.parts.${k}.note`, pt.note, { ph })}</div>${side}</div>`;
+  }).join('');
+  return `${list || '<div class="label" style="margin-bottom:8px">Add the parts in the order you\'ll knit them.</div>'}<div class="wz-chips"><button class="btn sm" data-w="addpart" data-i="${i}" data-v="rows">+ Rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="repeat">+ Rows, repeated</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="short">+ Short rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="every">+ Every Nth row</button>${(s.parts || []).length ? `<button class="btn sm" data-w="addpart" data-i="${i}" data-v="again">+ Repeat previous</button>` : ''}<button class="btn sm" data-w="addpart" data-i="${i}" data-v="length">+ Until length</button></div><div class="wz-hint" data-hint="p" data-i="${i}"></div>`;
 }
 function wizDetails(d) {
   const L = wRef(d), u = d.unit;
@@ -112,7 +175,7 @@ function wizDetails(d) {
       ${s.mode === 'steps' ? '' : ''}<label class="field"><span>Rows already finished (optional — for a project you've started)</span><input data-wp="sections.${i}.done" type="number" inputmode="numeric" min="0" value="${esc(s.done)}" placeholder="e.g. 24"></label>
       <label class="field"><span>Notes (optional)</span><textarea data-wp="sections.${i}.note" rows="3" placeholder="Reminders for this section">${esc(s.note)}</textarea></label>
       <label class="field"><span>Stitch type (optional — for the averages by type)</span><select data-wp="sections.${i}.kind"><option value="">Not set</option>${KINDS.map(k => `<option value="${k[0]}" ${s.kind === k[0] ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></label>
-      <label class="field"><span>Worked (optional)</span><select data-wp="sections.${i}.work"><option value="">Not set</option>${WORK.map(k => `<option value="${k[0]}" ${s.work === k[0] ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></label>
+      <label class="field"><span>Worked (optional)</span><select data-wp="sections.${i}.work" data-wr="1"><option value="">Not set</option>${WORK.map(k => `<option value="${k[0]}" ${s.work === k[0] ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></label>
       <label class="field"><span>Needles (mm, optional)</span><input data-wp="sections.${i}.needleMm" type="number" inputmode="decimal" step="any" min="0" list="wz-mm" value="${esc(s.needleMm)}" placeholder="e.g. 4.5"></label>
       <label class="field"><span>Time estimate (hours, optional — used for the pace estimate only when this section has no row count)</span><input data-wp="sections.${i}.estH" type="number" inputmode="decimal" step="any" min="0" value="${esc(s.estH)}" placeholder="e.g. 6"></label>
       <div class="field"><span>Measured by</span>${wSeg(`sections.${i}.mode`, s.mode, [['rows', 'Rows'], ['length', 'Length'], ['steps', 'Rows + length']])}</div>${size}
@@ -131,23 +194,25 @@ function wizReview(d) {
   return `<p class="wz-sub">Here's what you've set up. You can change any of it later from the project page.</p>
     <div class="card"><div class="trip"><div><b>${d.sections.length}</b><span>Sections</span></div><div><b>${rows ? fmtNum(rows) : '–'}</b><span>Rows</span></div><div><b>${sts ? fmtNum(sts) : '–'}</b><span>Stitches</span></div></div></div>
     <div class="card">${list || '<div class="label">No sections.</div>'}</div>
+    ${d.features.colorwork && chPalette(d).length ? `<div class="card"><div class="label" style="margin-bottom:8px">Colours</div>${chPalette(d).map((y, k) => `<div class="wz-sum"><b>${splitSwatch(yarnGroupColors(d, y))} ${LETTERS[k]} · ${esc(yarnLabel(d, y) || 'Yarn')}</b></div>`).join('')}</div>` : ''}
+    ${d.newCharts.length ? `<div class="card"><div class="label" style="margin-bottom:8px">Charts to create</div>${d.newCharts.map(c => `<div class="wz-sum"><b>${esc(c.name || 'Chart')}</b><span class="label">${c.from === 'page' ? 'from page ' + esc(c.page || 1) : esc(c.w || '?') + ' × ' + esc(c.h || '?')} · ${c.round === '0' ? 'flat' : 'in the round'}</span></div>`).join('')}</div>` : ''}
     ${wpReview(d)}
     ${est ? `<div class="card"><div class="label">At your usual pace across projects, that's about</div><div class="wz-big">${est}</div></div>` : '<div class="label" style="margin:0 4px 12px">Once you\'ve logged some rows, the estimate fills in here from your own pace.</div>'}
     ${WZ.key !== 'new' ? `<button class="btn danger sm" style="width:100%" data-act="delete-project" data-id="${WZ.key}">Delete project</button>` : ''}`;
 }
 function wizHtml() {
-  const d = WZ.d, i = WZ.step, last = i === WZ_STEPS.length - 1;
-  const body = [wizBasics, wizMaterials, wizGauge, wizSections, wizDetails, wizPattern, wizReview][i](d);
+  const d = WZ.d, i = WZ.step, steps = wzSteps(d), last = i === steps.length - 1;
+  const body = steps[i][1](d);
   return `<div class="wz-top"><a class="back" href="#/${WZ.key === 'new' ? '' : 'p/' + WZ.key}" data-w="cancel">‹ Cancel</a>
-    <div class="wz-dots" role="list">${WZ_STEPS.map((n, k) => `<button class="${k === i ? 'on' : k < i ? 'done' : ''}" data-w="goto" data-i="${k}" aria-label="${n}"></button>`).join('')}</div></div>
-    <div class="eyebrow" style="margin:6px 4px 0">Step ${i + 1} of ${WZ_STEPS.length}</div>
-    <header class="hd" style="margin:0 0 6px"><h1>${WZ_STEPS[i]}</h1></header>${body}
+    <div class="wz-dots" role="list">${steps.map(([n], k) => `<button class="${k === i ? 'on' : k < i ? 'done' : ''}" data-w="goto" data-i="${k}" aria-label="${n}"></button>`).join('')}</div></div>
+    <div class="eyebrow" style="margin:6px 4px 0">Step ${i + 1} of ${steps.length}</div>
+    <header class="hd" style="margin:0 0 6px"><h1>${steps[i][0]}</h1></header>${body}
 `;
 }
 // the bottom bar while setting up: Cancel / Back / Next (or Create) instead of the app tabs
 function wizBar() {
   const nav = $('.tabs'); if (!nav || !WZ) return;
-  const i = WZ.step, last = i === WZ_STEPS.length - 1;
+  const i = WZ.step, last = i === wzSteps(WZ.d).length - 1;
   nav.dataset.mode = 'setup'; nav.className = 'tabs pj wz';
   nav.innerHTML = `<a href="#/${WZ.key === 'new' ? '' : 'p/' + WZ.key}" class="cancel-tab" data-w="cancel">Cancel</a>
     <button data-w="back" ${i ? '' : 'disabled'}>Back</button>
@@ -173,7 +238,8 @@ function wizHints() {
 
 // ---------- actions ----------
 function wSet(path, val) { const k = path.split('.'); let o = WZ.d; for (let i = 0; i < k.length - 1; i++) o = o[k[i]]; o[k[k.length - 1]] = val; }
-function wizSave() {
+async function wizSave() {
+  const jobs = [];
   const d = WZ.d, isNew = WZ.key === 'new';
   const p = isNew ? { id: uid(), created: Date.now(), logs: [], sections: [] } : getProject(WZ.key);
   p.type = d.type || 'sweater'; p.name = d.name.trim() || 'Untitled ' + ptype(p).noun; p.status = d.status; p.unit = d.unit; p.estHours = wNum(d.est); p.gaugeBasis = d.basis;
@@ -181,6 +247,13 @@ function wizSave() {
   p.size = d.size.trim(); p.sizeIdx = wNum(d.sizeIdx) ? Math.max(0, Math.round(wNum(d.sizeIdx)) - 1) : undefined; if (p.sizeIdx === undefined) delete p.sizeIdx;
   p.yarns = d.yarns.filter(y => (y.name || '').trim() || wNum(y.skein) || wNum(y.yds)).map(y => ({ ...y, name: (y.name || '').trim() }));
   p.needles = d.needles.filter(n => wNum(n.mm)).map(n => ({ ...n }));
+  { const ids = new Set(p.yarns.map(y => y.id)); p.yarns.forEach(y => { if (y.held) y.held = y.held.filter(x => ids.has(x)); }); }
+  p.features = { ...d.features }; chSyncYarns(p);
+  { const pal = d.features.colorwork ? chPalette(p) : [];
+    (d.newCharts || []).forEach(c => {
+      if (c.from === 'page' && d.pats.some(x => x.id === c.pat)) return jobs.push({ c, pal });
+      if (!wNum(c.w) || !wNum(c.h)) return; (p.charts = p.charts || []).push(newChart((c.name || '').trim() || 'Chart', clampInt(c.w, 1, 400), clampInt(c.h, 1, 400), c.round !== '0', pal));
+    }); }
   p.patternGauge = { s: wNum(d.pg.s) || '', r: wNum(d.pg.r) || '', note: d.pg.note || '' };
   const oldSecs = p.sections;
   const needleFor = mm => { const m = wNum(mm); if (!m) return ''; let n = p.needles.find(x => wNum(x.mm) === m); if (!n) { n = { id: uid(), mm: String(m), type: 'Circular', len: '', note: '' }; p.needles.push(n); } return n.id; };
@@ -188,14 +261,29 @@ function wizSave() {
     ...(oldSecs.find(o => o.id === s.id) || {}), // keep what the Details page stored (yarn used, needles)
     id: s.id, name: s.name.trim(), target: wTarget(d, s), sts: wAvgSts(s), mode: s.mode, rows: Math.round(wNum(s.rows)), length: wNum(s.length), gid: wGauge(d, s) ? wGauge(d, s).id : '',
     stsMode: s.stsMode, stsA: wNum(s.stsA), stsB: wNum(s.stsB), needleId: needleFor(s.needleMm), estH: wNum(s.estH) || 0, note: (s.note || '').trim(), kind: s.kind || '', work: s.work || '',
-    parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '' })) : []
+    parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '', ...(pt.side ? { side: pt.side } : {}), ...(pt.type !== 'length' && (partTimes(pt) > 1 || pt.type !== 'rows') ? { times: partTimes(pt) } : {}) })) : []
   }));
   const yids = new Set(p.yarns.map(y => y.id)), nids = new Set(p.needles.map(n => n.id));
   p.sections.forEach(sc => { Object.keys(sc.yarn || {}).forEach(k => { if (!yids.has(k)) delete sc.yarn[k]; }); if (sc.needleId && !nids.has(sc.needleId)) sc.needleId = ''; });
   d.sections.forEach(s => { if (s.done !== '' && s.done != null && p.sections.some(x => x.id === s.id)) { if (!p.logs) p.logs = []; setRowsDone(p, s.id, wNum(s.done)); } });
   wpSave(d, p);
   if (isNew) S.projects.push(p);
-  save(); WZ = null; location.hash = '#/p/' + p.id;
+  save();
+  const notes = [];
+  if (jobs.length) { // charts taken from pattern pages: find the grid and read the squares now, so the chart is ready when the project opens
+    $('#app').innerHTML = `<div class="empty"><h2>Reading your chart${jobs.length > 1 ? 's' : ''}…</h2><p>Finding the grid and reading every square. This takes a few seconds for each page.</p></div>`;
+    const seen = {}; // charts that share a page are taken left to right, in the order you listed them
+    for (const { c, pal } of jobs) {
+      const pk = c.pat + ':' + c.page, idx = seen[pk] = (seen[pk] ?? -1) + 1;
+      const pat = p.patterns.find(x => x.id === c.pat), name = (c.name || '').trim() || 'Chart', round = c.round !== '0';
+      let r = null; try { r = await cfAutoChart(p, pat, clampInt(c.page, 1, pat.pages || 1), { name, round, pal, idx }); } catch (e) { r = null; }
+      if (r) { (p.charts = p.charts || []).push(r.chart); if (r.sym) notes.push(`“${name}”: read as a symbol chart. I guessed what the marks mean, so open the pattern page and tap Follow to check them.`); if (r.unsure) notes.push(`“${name}”: ${r.unsure} squares are worth a second look. Open the pattern page, tap Follow, then Check.`); }
+      else { (p.charts = p.charts || []).push(newChart(name, clampInt(c.w, 1, 400) || 20, clampInt(c.h, 1, 400) || 20, round, pal)); notes.push(`“${name}”: I couldn't read a single chart on page ${c.page} (it may have several, or be unusual), so I made a blank one. Open that pattern page and tap Follow to set it up there.`); }
+      save();
+    }
+  }
+  WZ = null; location.hash = '#/p/' + p.id;
+  if (notes.length) setTimeout(() => alert(notes.join('\n\n')), 300);
 }
 document.addEventListener('input', e => {
   const path = e.target.dataset.wp; if (!path || !WZ) return;
@@ -228,11 +316,21 @@ document.addEventListener('click', e => {
     if (m && t.dataset.v === 'rows') { const s = d.sections[+m[1]], n = wCalcRows(d, s); if (n && !wNum(s.rows)) s.rows = n; } // keep the calculated number as a starting point
     return wizRender();
   }
-  if (a === 'next') { WZ.step = Math.min(WZ.step + 1, WZ_STEPS.length - 1); return wizRender(false); }
+  if (a === 'next') { WZ.step = Math.min(WZ.step + 1, wzSteps(d).length - 1); return wizRender(false); }
   if (a === 'back') { WZ.step = Math.max(WZ.step - 1, 0); return wizRender(false); }
   if (a === 'goto') { WZ.step = i; return wizRender(false); }
-  if (a === 'addyarn') { d.yarns.push({ id: uid(), name: '', weight: '', skein: '', yds: '' }); return wizRender(); }
-  if (a === 'rmyarn') { d.yarns.splice(i, 1); return wizRender(); }
+  if (a === 'feat') {
+    const k = t.dataset.v; d.features[k] = !d.features[k];
+    if (k === 'charts' && d.features.charts && !d.newCharts.length && !(WZ.key !== 'new' && (getProject(WZ.key).charts || []).length)) d.newCharts.push({ id: uid(), name: 'Chart 1', w: '', h: '', round: '1' });
+    return wizRender();
+  }
+  if (a === 'yarncolor') { d.yarns[i].color = t.dataset.v; return wizRender(); }
+  if (a === 'addchart') { d.newCharts.push({ id: uid(), name: 'Chart ' + (d.newCharts.length + 1 + (WZ.key !== 'new' ? (getProject(WZ.key).charts || []).length : 0)), w: '', h: '', round: '1', from: d.pats.length ? 'page' : 'blank', pat: d.pats.length ? d.pats[0].id : '', page: 1 }); return wizRender(); }
+  if (a === 'rmchart') { d.newCharts.splice(i, 1); return wizRender(); }
+  if (a === 'addyarn') { d.yarns.push({ id: uid(), name: '', weight: '', fibre: '', skein: '', yds: '' }); return wizRender(); }
+  if (a === 'rmyarn') { yarnUnhold(d.yarns, d.yarns[i].id); d.yarns.splice(i, 1); return wizRender(); }
+  if (a === 'held') { yarnToggleHeld(d.yarns, i, +t.dataset.j); return wizRender(); }
+  if (a === 'yarnclear') { delete d.yarns[i].color; return wizRender(); }
   if (a === 'addneedle') { d.needles.push({ id: uid(), mm: '', type: 'Circular', len: '', note: '' }); return wizRender(); }
   if (a === 'rmneedle') { d.needles.splice(i, 1); return wizRender(); }
   if (a === 'addgauge') { d.gauges.push(newGauge(t.dataset.v)); return wizRender(); }
@@ -244,7 +342,7 @@ document.addEventListener('click', e => {
     d.sections.splice(i, 1); return wizRender();
   }
   if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= d.sections.length) return; [d.sections[i], d.sections[j]] = [d.sections[j], d.sections[i]]; return wizRender(); }
-  if (a === 'addpart') { const s = d.sections[i]; (s.parts = s.parts || []).push({ type: t.dataset.v, val: '', note: '' }); return wizRender(); }
+  if (a === 'addpart') { const s = d.sections[i]; (s.parts = s.parts || []).push({ repeat: { type: 'rows', val: '', times: 2, note: '' }, every: { type: 'every', val: '', times: '', note: '' }, short: { type: 'short', val: 2, times: 1, note: '' }, again: { type: 'again', val: 0, times: 2, note: '' } }[t.dataset.v] || { type: t.dataset.v, val: '', note: '' }); return wizRender(); }
   if (a === 'rmpart') { d.sections[i].parts.splice(+t.dataset.k, 1); return wizRender(); }
   if (a === 'save') return wizSave();
 });

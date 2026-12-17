@@ -17,6 +17,7 @@ async function knitAgain(pid) {
   for (const pat of p.patterns || []) { // the files live in IndexedDB, so each one is copied under a new id
     const old = pat.id; pat.id = uid(); pat.page = 1; pat.marks = {};
     if (pat.sp) { const sp = {}; Object.entries(pat.sp).forEach(([k, v]) => { if (map[k]) sp[map[k]] = v; }); pat.sp = sp; }
+    if (pat.pg) { const pg = {}; Object.entries(pat.pg).forEach(([k, v]) => { if (map[k]) pg[map[k]] = v; }); pat.pg = pg; }
     try { const f = await idb.get(old); if (f) await idb.put(pat.id, f); } catch (e) {}
   }
   S.projects.push(p); save(); location.hash = '#/p/' + p.id;

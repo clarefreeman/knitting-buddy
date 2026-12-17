@@ -65,6 +65,26 @@ const PTYPES = {
   blanket: { name: 'Blanket', noun: 'blanket', ph: 'e.g. Baby Blanket', tpls: ['Blanket', 'Custom'] },
   other: { name: 'Something else', noun: 'project', ph: 'e.g. Market Bag', tpls: ['Blank', 'Custom'] }
 };
+// section parts: 'rows' (a block worked `times` times), 'every' (shape every Nth row, `times` times), 'again' (repeat the step before, `times` more times), 'length'
+const partTimes = pt => (pt && pt.type !== 'length' ? Math.max(1, Math.round(parseFloat(pt.times) || 1)) : 1);
+const partPrev = (s, pt) => { const l = (s && s.parts) || []; let i = l.indexOf(pt) - 1; while (i >= 0 && l[i].type === 'again') i--; return i >= 0 && l.indexOf(pt) >= 0 ? l[i] : null; };
+// rows a part takes; lenEst turns a "knit until" length into rows
+function partCount(s, pt, lenEst) {
+  const v = Math.round(parseFloat(pt.val) || 0);
+  if (pt.type === 'rows' || pt.type === 'every' || pt.type === 'short') return v * partTimes(pt);
+  if (pt.type === 'again') { const pr = partPrev(s, pt); return pr ? partCount(s, pr, lenEst) * partTimes(pt) : 0; }
+  return lenEst ? lenEst(pt) : 0;
+}
+// the size of one pass, for "pass 2 of 3"
+const partBlock = (s, pt, lenEst) => pt.type === 'again' ? (partPrev(s, pt) ? partCount(s, partPrev(s, pt), lenEst) : 0) : pt.type === 'length' ? 0 : Math.round(parseFloat(pt.val) || 0);
+function partWhat(pt, unit, s) {
+  const t = partTimes(pt), v = pt.val, tot = partCount(s, pt);
+  if (pt.type === 'rows') return t > 1 ? `${v} rows × ${t} (${tot} rows)` : `${v} rows`;
+  if (pt.type === 'short') return `Short rows: ${v} × ${t} (${tot} rows)`;
+  if (pt.type === 'every') return `Every ${+v === 1 ? 'row' : v + ' rows'} × ${t} (${tot} rows)`;
+  if (pt.type === 'again') { const pr = partPrev(s, pt); return `Repeat the step before ×${t}${tot ? ` (${tot} rows)` : ''}`; }
+  return `until ${v} ${unit || 'cm'}`;
+}
 const ptype = p => PTYPES[(p && p.type) || 'sweater'] || PTYPES.other;
 
 // ---------- project status ----------
@@ -180,7 +200,7 @@ function makeSample() {
   const gSt = { id: uid(), name: 'Stockinette', type: 'Stockinette', pre: { s: '19', r: '27' }, post: { s: '20', r: '28' } };
   const gCw = { id: uid(), name: 'Colorwork', type: 'Colorwork', pre: { s: '21', r: '29' }, post: { s: '22', r: '30' } };
   p.gauges = [gSt, gCw]; p.patternGauge = { s: '22', r: '30', note: 'over stockinette, after blocking' };
-  const yMain = { id: uid(), name: 'Cascade 220 · Heather Grey', weight: 'Worsted wool', skein: '100', yds: '201' }, yCon = { id: uid(), name: 'Cascade 220 · Cream (contrast)', weight: 'Worsted wool', skein: '100', yds: '201' };
+  const yMain = { id: uid(), name: 'Cascade 220 · Heather Grey', weight: 'Worsted', fibre: '100% wool', skein: '100', yds: '201' }, yCon = { id: uid(), name: 'Cascade 220 · Cream (contrast)', weight: 'Worsted', fibre: '100% wool', skein: '100', yds: '201' };
   p.yarns = [yMain, yCon];
   const n40 = { id: uid(), mm: '4.0', type: 'Circular', len: '80', note: 'body & yoke' }, n35 = { id: uid(), mm: '3.5', type: 'Circular', len: '40', note: 'ribbing & sleeves' };
   p.needles = [n40, n35];

@@ -80,6 +80,7 @@ const actions = {
   'sec-note': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return;
     openDialog(`<h2>Notes · ${esc(s.name)}</h2><label class="field"><span>Stitch counts, reminders, pattern changes…</span><textarea id="sn-text" rows="7" placeholder="e.g. Dec every 4th row. Switch to 3.5 mm after the ribbing.">${esc(s.note || '')}</textarea></label>
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="sec-note-save" data-pid="${p.id}" data-id="${s.id}">Save</button></div>`); setTimeout(() => { const a = $('#sn-text'); if (a) a.focus(); }, 50); },
+  'follow-chart': t => { sel[t.dataset.pid] = t.dataset.sid; followChartOpen(t.dataset.pid, t.dataset.id); },
   'open-pattern': t => { sel[t.dataset.pid] = t.dataset.sid; location.hash = '#/pattern/' + t.dataset.pid + '/' + t.dataset.id; },
   'sec-finish': t => { const p = getProject(t.dataset.pid), s = p && p.sections.find(x => x.id === t.dataset.id); if (!s) return;
     if (s.finished) { delete s.finished; sel[p.id] = s.id; }

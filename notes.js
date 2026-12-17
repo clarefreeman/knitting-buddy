@@ -17,8 +17,12 @@ function npSectionMeta(p, s) {
   return bits.join(' · ');
 }
 function npPart(p, s, pt) {
-  const unit = p.unit || 'cm';
-  return `${pt.type === 'rows' ? `${fmtNum(pt.val)} rows` : `until ${pt.val} ${unit}`}${pt.note ? ' — ' + esc(pt.note) : ''}`;
+  const t = partTimes(pt), tot = partCount(s, pt), n = pt.note ? ' — ' + esc(pt.note) : '';
+  if (pt.type === 'rows') return (t > 1 ? `${fmtNum(pt.val)} rows, worked ${t} times (${fmtNum(tot)} rows)` : `${fmtNum(pt.val)} rows`) + n;
+  if (pt.type === 'short') return `short rows: ${fmtNum(pt.val)} row${+pt.val === 1 ? '' : 's'}${t > 1 ? `, worked ${t} times (${fmtNum(tot)} rows)` : ''}` + n;
+  if (pt.type === 'every') return `every ${+pt.val === 1 ? '' : pt.val + (+pt.val === 2 ? 'nd' : +pt.val === 3 ? 'rd' : 'th') + ' '}row, ${t} times (${fmtNum(tot)} rows)` + n;
+  if (pt.type === 'again') return `repeat the step before ${t} more time${t > 1 ? 's' : ''} (${fmtNum(tot)} rows)` + n;
+  return `until ${pt.val} ${p.unit || 'cm'}` + n;
 }
 
 function notesView(p) {
@@ -30,7 +34,7 @@ function notesView(p) {
     ${p.size ? `<div><b>Size</b><span>${esc(p.size)}</span></div>` : ''}
     ${gauges.length ? `<div><b>Gauge</b><span>${gauges.join('<br>')}</span></div>` : ''}
     ${needles.length ? `<div><b>Needles</b><span>${needles.join(' · ')}</span></div>` : ''}
-    ${yarns.length ? `<div><b>Yarn</b><span>${yarns.map(y => esc(y.name) + (y.weight ? ` (${esc(y.weight)})` : '')).join('<br>')}</span></div>` : ''}</div>` : '';
+    ${yarns.length ? `<div><b>Yarn</b><span>${yarns.map(y => esc(y.name) + (yarnDesc(y) ? ` (${esc(yarnDesc(y))})` : '') + ((y.held || []).length ? ' — held with ' + y.held.map(id => esc(((p.yarns || []).find(x => x.id === id) || {}).name || 'another yarn')).join(', ') : '')).join('<br>')}</span></div>` : ''}</div>` : '';
   const body = secs.map((s, i) => `<section class="np-sec"><div class="np-head"><h2>${i + 1}. ${esc(s.name)}${s.finished ? ' ✓' : ''}</h2><span>${esc(npSectionMeta(p, s))}</span></div>
     ${(s.parts || []).length ? `<ul class="np-parts">${s.parts.map(pt => `<li><i></i>${npPart(p, s, pt)}</li>`).join('')}</ul>` : ''}
     ${s.note ? `<div class="np-note">${esc(s.note)}</div>` : ''}
