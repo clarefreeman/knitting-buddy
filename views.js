@@ -12,6 +12,13 @@ function startSession(pid, sid) {
   bumpStatus(getProject(pid));
   save(); keepAwake(true);
 }
+// quick links to the pattern files for a section: the ones with pages set for it, else every file on the project
+function secPatternLinks(p, s) {
+  const pats = p.patterns || []; if (!pats.length) return '';
+  const own = pats.filter(x => x.sp && x.sp[s.id] && x.sp[s.id][0]), list = own.length ? own : pats;
+  return `<div class="secpats">${list.map(x => { const r = x.sp && x.sp[s.id], pg = r && r[0] ? ` · p. ${r[0]}${r[1] && r[1] !== r[0] ? '–' + r[1] : ''}` : '';
+    return `<button class="btn sm" data-act="open-pattern" data-pid="${p.id}" data-id="${x.id}" data-sid="${s.id}">${list.length > 1 || !own.length ? esc(x.name) : 'Open pattern'}${pg}</button>`; }).join('')}</div>`;
+}
 function selectedSection(p) {
   if (S.active && S.active.pid === p.id) return S.active.sid;
   const st = stats(p);
@@ -103,8 +110,8 @@ function logDialog(p, logId) {
 const todayStr = () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
 function homeView() {
-  const liveP = S.projects.filter(p => !['finished', 'frogged'].includes(projStatus(p))); // totals count active projects only
-  const tot = liveP.reduce((a, p) => { const s = stats(p); a.t += s.totalSec; a.r += s.totalRows; return a; }, { t: 0, r: 0 });
+  const liveP = S.projects.filter(p => !['finished', 'frogged'].includes(projStatus(p))); // Time and Rows count every project, archived ones too; "Active" is only the live count
+  const tot = S.projects.reduce((a, p) => { const s = stats(p); a.t += s.totalSec; a.r += s.totalRows; return a; }, { t: 0, r: 0 });
   const activeBanner = S.active ? (() => { const p = getProject(S.active.pid); return p ? `<div class="banner"><span>Session running · ${esc(p.name)}</span><a class="btn sm" href="#/p/${p.id}">Open</a></div>` : ''; })() : '';
   const card = p => {
     const s = stats(p), cur = s.per.find(x => x.s.target && x.left > 0);
@@ -162,6 +169,7 @@ function projectView(p) {
       <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
       ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><small>Edit note</small>` : '+ Add a note for this section'}</button>` : ''}
+      ${curS ? secPatternLinks(p, curS) : ''}
       ${curS ? `<button class="btn sm secfin ${curS.finished ? 'is' : ''}" data-act="sec-finish" data-pid="${p.id}" data-id="${curS.id}">${curS.finished ? `✓ ${esc(curS.name)} finished · Reopen` : `Mark ${esc(curS.name)} finished`}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
       <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>

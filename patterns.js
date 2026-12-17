@@ -63,7 +63,7 @@ async function patternView(p, pat) {
       ${pat.type === 'pdf' ? `<div class="pv-grp"><button class="btn sm" data-pv="prev">‹</button><span id="pv-page" class="label"></span><button class="btn sm" data-pv="next">›</button></div>` : ''}
       <div class="pv-grp"><button class="btn sm" data-pv="zout">−</button><span class="label">Zoom</span><button class="btn sm" data-pv="zin">+</button></div>
       <div class="pv-grp" id="pv-free"><button class="btn sm" data-pv="hout">Thinner</button><button class="btn sm" data-pv="hin">Thicker</button></div>
-      <div class="pv-grp"><button class="btn sm" data-pv="focus" id="pv-focus" title="Focus: dim everything except the current row"></button><button class="btn sm" data-pv="auto" id="pv-auto" title="Auto-advance: move to the next page or row group by itself"></button><button class="btn sm" data-pv="chartmode" id="pv-chart" title="Follow a printed chart: turns off row snapping on this page so you can size the marker to one chart row"></button><button class="btn sm" data-pv="key" id="pv-key" style="display:none">Key</button><button class="btn sm" data-pv="settings">Settings</button></div>
+      <div class="pv-grp"><button class="btn sm" data-pv="focus" id="pv-focus" title="Focus: dim everything except the current row"></button><button class="btn sm" data-pv="auto" id="pv-auto" title="Auto-advance: move to the next page or row group by itself"></button><button class="btn sm" data-pv="follow" title="Follow a colorwork chart: magnifies it a few rounds at a time and reads the colour runs">Follow</button><button class="btn sm" data-pv="chartmode" id="pv-chart" title="Follow a printed chart: turns off row snapping on this page so you can size the marker to one chart row"></button><button class="btn sm" data-pv="key" id="pv-key" style="display:none">Key</button><button class="btn sm" data-pv="settings">Settings</button></div>
     </div>
     <div id="pv-rep"></div>
     <div class="pv-scroll" id="pv-scroll"><div class="pv-wrap" id="pv-wrap"><canvas id="pv-canvas"></canvas><div id="pv-rows"></div><div class="pv-band" id="pv-band"><i class="pv-grip" id="pv-grip"></i></div></div><div class="empty" id="pv-msg">Loading pattern…</div></div>
@@ -398,6 +398,7 @@ function pvAction(k, el) {
     hout: () => { const m = pvMark(); m.h = clamp(m.h / 1.3, .01, .3); pvBand(); save(); },
     focus: () => { pat.focus = !pat.focus; pvToggles(); pvBand(); save(); },
     auto: () => { pat.auto = !pat.auto; pvToggles(); save(); },
+    follow: () => followOpen(),
     chartmode: () => { // follow a printed chart: free marker on this page, sized by Thinner / Thicker or the grip
       pat.free = pat.free || {}; const was = pvSteps(), m = pvMark();
       if (!pat.free[PV.n] && was && was[m.ix]) { const st = was[m.ix]; m.y = clamp(st.y0, 0, .95); m.h = clamp(st.y1 - st.y0, .01, .3); }
