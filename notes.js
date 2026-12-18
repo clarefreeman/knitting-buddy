@@ -18,10 +18,10 @@ function npSectionMeta(p, s) {
 }
 function npPart(p, s, pt) {
   const t = partTimes(pt), tot = partCount(s, pt), n = pt.note ? ' — ' + esc(pt.note) : '';
-  if (pt.type === 'rows') return (t > 1 ? `${fmtNum(pt.val)} rows, worked ${t} times (${fmtNum(tot)} rows)` : `${fmtNum(pt.val)} rows`) + n;
-  if (pt.type === 'short') return `short rows: ${fmtNum(pt.val)} row${+pt.val === 1 ? '' : 's'}${t > 1 ? `, worked ${t} times (${fmtNum(tot)} rows)` : ''}` + n;
-  if (pt.type === 'every') return `every ${+pt.val === 1 ? '' : pt.val + (+pt.val === 2 ? 'nd' : +pt.val === 3 ? 'rd' : 'th') + ' '}row, ${t} times (${fmtNum(tot)} rows)` + n;
-  if (pt.type === 'again') return `repeat the step before ${t} more time${t > 1 ? 's' : ''} (${fmtNum(tot)} rows)` + n;
+  if (pt.type === 'rows') return (t > 1 ? `${plural(fmtNum(pt.val), 'row')}, worked ${t} times (${plural(fmtNum(tot), 'row')})` : plural(fmtNum(pt.val), 'row')) + n;
+  if (pt.type === 'short') return `short rows (${plural(fmtNum(tot), 'row')})` + n;
+  if (pt.type === 'every') return `${+pt.val === 1 ? 'every row' : 'every ' + ordinal(pt.val) + ' row'}, ${t} ${t === 1 ? 'time' : 'times'} (${plural(fmtNum(tot), 'row')})` + n;
+  if (pt.type === 'again') return `repeat the step before ${t} more ${t === 1 ? 'time' : 'times'} (${plural(fmtNum(tot), 'row')})` + n;
   return `until ${pt.val} ${p.unit || 'cm'}` + n;
 }
 

@@ -17,7 +17,7 @@ function secPatternLinks(p, s) {
   const pats = p.patterns || []; if (!pats.length) return '';
   const own = pats.filter(x => x.sp && x.sp[s.id] && x.sp[s.id][0]), list = own.length ? own : pats;
   return `<div class="secpats">${list.map(x => { const l = pgList(x, s.id), pg = l.length ? ' · ' + pgText(l).replace(/^pages?/, 'p.') : '';
-    return `<button class="btn sm" data-act="open-pattern" data-pid="${p.id}" data-id="${x.id}" data-sid="${s.id}">${list.length > 1 || !own.length ? esc(x.name) : 'Open pattern'}${pg}</button>`; }).join('')}${secChartLinks(p, s, own).map(ch => `<button class="btn sm dark" data-act="follow-chart" data-pid="${p.id}" data-id="${ch.id}" data-sid="${s.id}">Follow chart${own.length && secCharts(p, s, own).length > 1 ? ' · ' + esc(ch.name) : ''}</button>`).join('')}</div>`;
+    return `<button class="btn sm" data-act="open-pattern" data-pid="${p.id}" data-id="${x.id}" data-sid="${s.id}">${list.length > 1 || !own.length ? esc(x.name) : 'Open Pattern'}</button>`; }).join('')}${secChartLinks(p, s, own).map(ch => `<button class="btn sm dark" data-act="follow-chart" data-pid="${p.id}" data-id="${ch.id}" data-sid="${s.id}">${esc(ch.name || 'Follow chart')}</button>`).join('')}</div>`;
 }
 // the app charts made from this section's pattern pages
 const secCharts = (p, s, own) => secChartLinks(p, s, own);
@@ -177,7 +177,7 @@ function projectView(p) {
       <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
       <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}${sideAt(p, curS, rowNow) ? ` · <b class="side-${sideAt(p, curS, rowNow)}">${sideAt(p, curS, rowNow)}</b>` : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
       ${curS ? partsPanel(p, curS, rowNow) : ''}
-      ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><small>Edit note</small>` : '+ Add a note for this section'}</button>` : ''}
+      ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}" aria-label="${curS.note ? 'Edit note' : 'Add a note'}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><svg class="note-edit" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg>` : '+ Add a note for this section'}</button>` : ''}
       ${curS ? secPatternLinks(p, curS) : ''}
       ${curS ? `<button class="btn sm secfin ${curS.finished ? 'is' : ''}" data-act="sec-finish" data-pid="${p.id}" data-id="${curS.id}">${curS.finished ? `✓ ${esc(curS.name)} finished · Reopen` : `Mark ${esc(curS.name)} finished`}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}

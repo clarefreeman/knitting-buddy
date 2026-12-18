@@ -51,7 +51,7 @@ const actions = {
     if (!S.active.resumedAt) { S.active.resumedAt = Date.now(); }
     S.active.taps.push(elapsed(S.active)); save();
     if (navigator.vibrate) navigator.vibrate(12);
-    render(); window.scrollTo(0, 0);
+    const y = window.scrollY; render(); window.scrollTo(0, y); // stay put, so the next Row done is right where you left it
   },
   undo: () => { if (S.active) { S.active.taps.pop(); save(); render(); } },
   toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); render(); },

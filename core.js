@@ -66,6 +66,8 @@ const PTYPES = {
   other: { name: 'Something else', noun: 'project', ph: 'e.g. Market Bag', tpls: ['Blank', 'Custom'] }
 };
 // section parts: 'rows' (a block worked `times` times), 'every' (shape every Nth row, `times` times), 'again' (repeat the step before, `times` more times), 'length'
+const plural = (n, w) => `${n} ${+n === 1 ? w : w + 's'}`;
+const ordinal = n => { n = Math.round(+n); const m = n % 100; return n + (m >= 11 && m <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'); };
 const partTimes = pt => (pt && pt.type !== 'length' ? Math.max(1, Math.round(parseFloat(pt.times) || 1)) : 1);
 const partPrev = (s, pt) => { const l = (s && s.parts) || []; let i = l.indexOf(pt) - 1; while (i >= 0 && l[i].type === 'again') i--; return i >= 0 && l.indexOf(pt) >= 0 ? l[i] : null; };
 // rows a part takes; lenEst turns a "knit until" length into rows
@@ -79,10 +81,10 @@ function partCount(s, pt, lenEst) {
 const partBlock = (s, pt, lenEst) => pt.type === 'again' ? (partPrev(s, pt) ? partCount(s, partPrev(s, pt), lenEst) : 0) : pt.type === 'length' ? 0 : Math.round(parseFloat(pt.val) || 0);
 function partWhat(pt, unit, s) {
   const t = partTimes(pt), v = pt.val, tot = partCount(s, pt);
-  if (pt.type === 'rows') return t > 1 ? `${v} rows × ${t} (${tot} rows)` : `${v} rows`;
-  if (pt.type === 'short') return `Short rows: ${v} × ${t} (${tot} rows)`;
-  if (pt.type === 'every') return `Every ${+v === 1 ? 'row' : v + ' rows'} × ${t} (${tot} rows)`;
-  if (pt.type === 'again') { const pr = partPrev(s, pt); return `Repeat the step before ×${t}${tot ? ` (${tot} rows)` : ''}`; }
+  if (pt.type === 'rows') return t > 1 ? `${plural(v, 'row')} × ${t} (${plural(tot, 'row')})` : plural(v, 'row');
+  if (pt.type === 'short') return `Short Rows (${plural(tot, 'row')})`;
+  if (pt.type === 'every') return `${+v === 1 ? 'Every row' : 'Every ' + ordinal(v) + ' row'} × ${t} (${plural(tot, 'row')})`;
+  if (pt.type === 'again') { const pr = partPrev(s, pt); return `Repeat the step before ×${t}${tot ? ` (${plural(tot, 'row')})` : ''}`; }
   return `until ${v} ${unit || 'cm'}`;
 }
 const ptype = p => PTYPES[(p && p.type) || 'sweater'] || PTYPES.other;

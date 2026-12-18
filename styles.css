@@ -304,7 +304,7 @@ dialog .wp-sticky { background: #fff; }
 .media-line { display: block; margin: 0 auto 14px; font-size: 15px; text-align: center; }
 
 .secnote { display: block; width: 100%; margin: 0 0 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 14px; background: none; text-align: left; font: 500 15px var(--sans); color: var(--muted); }
-.secnote.has { border-style: solid; background: #f7f2e8; color: var(--ink); }
+.secnote.has { border: 0; background: none; padding: 4px 2px 0; color: var(--ink); }
 .secnote .note-text { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; font-weight: 400; line-height: 1.45; }
 .secnote small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 
@@ -451,3 +451,17 @@ dialog .wp-sticky { background: #fff; }
 .rowline b.side-WS { background: #ece3d2; color: #1f3d38; }
 /* iOS zooms the page when a field under 16px is focused, and stays zoomed after saving */
 @media (pointer: coarse) { input, select, textarea, .field input, .field select, .field textarea { font-size: 16px !important; } }
+/* colours from the Figma file */
+#pj-knit .seg button.on { background: #ed6c34; color: #fff; }
+.pt { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.pt i { box-shadow: inset 0 0 0 1px var(--line); }
+.pt.done { opacity: 1; } .pt.done .label, .pt.done b { color: var(--muted); } .pt.done i { background: var(--blue); box-shadow: none; }
+.pt.cur { background: #fff; box-shadow: inset 0 0 0 2px #ab9e36; } .pt.cur i { background: #ab9e36; box-shadow: none; }
+.rowline b.side-WS { background: #f5bb49; color: #1f3d38; }
+.cf-rep { background: #f7c9db; color: #4b1434; } .cf-rep span b { color: #222433; }
+
+.cf-rep .btn, .cf-rep .btn.dark { background: #fff; border: 1.5px solid #de76b9; color: #222433; }
+.cf-rep .btn:last-child { background: #4b1434; border-color: #4b1434; color: #fff; }
+.tod > div:nth-child(1) i { background: var(--blue); } .tod > div:nth-child(2) i { background: #de76b9; } .tod > div:nth-child(3) i { background: #f5bb49; } .tod > div:nth-child(4) i { background: #ab9e36; }
+.secnote { position: relative; } .secnote.has { padding-right: 30px; }
+.secnote .note-edit { position: absolute; top: 6px; right: 4px; color: var(--muted); }

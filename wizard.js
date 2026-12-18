@@ -228,7 +228,7 @@ function wizHints() {
     const s = d.sections[+el.dataset.i]; if (!s && el.dataset.hint !== 'pg') return;
     if (el.dataset.hint === 'pg') { el.textContent = infoCompare({ patternGauge: d.pg, gauges: d.gauges, gaugeBasis: d.basis, unit: d.unit }); return; }
     const s0 = d.sections[+el.dataset.i];
-    if (el.dataset.hint === 'p') { const n = s0 ? wTarget(d, s0) : 0, miss = s0 && (s0.parts || []).some(pt => pt.type === 'length' && wNum(pt.val) && !wPartRows(d, s0, pt)); el.textContent = miss ? 'Add a row gauge for this section to turn the lengths into rows.' : n ? `≈ ${fmtNum(n)} rows in total.` : ''; return; }
+    if (el.dataset.hint === 'p') { const n = s0 ? wTarget(d, s0) : 0, miss = s0 && (s0.parts || []).some(pt => pt.type === 'length' && wNum(pt.val) && !wPartRows(d, s0, pt)); el.textContent = miss ? 'Add a row gauge for this section to turn the lengths into rows.' : n ? `≈ ${plural(fmtNum(n), 'row')} in total.` : ''; return; }
     if (el.dataset.hint === 'r') {
       const g = wGauge(d, s), gr = g && wGval(d, g, 'r'), n = wCalcRows(d, s);
       el.textContent = n ? `≈ ${fmtNum(n)} rows  (${s.length} ${d.unit} at ${gr} rows per ${wRef(d)} ${d.unit}, ${g.name})` : gr ? '' : `Add a row gauge for “${g ? g.name : 'a gauge'}” to turn this length into rows.`;
