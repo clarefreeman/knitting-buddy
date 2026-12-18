@@ -163,7 +163,7 @@ function partEst(p, s, pt) {
 // flat sections: which side the row you're about to work is on (RS / WS). A step can say which side it starts on; steps that don't carry on from the one before.
 function sideAt(p, s, rowNow) {
   if (s.work !== 'flat') return '';
-  let start = 0, side = '';
+  let start = 0, side = s.firstSide || '';
   for (const pt of s.parts || []) {
     const len = pt.actual != null ? pt.actual : partEst(p, s, pt);
     if (pt.side) side = pt.side;
@@ -171,6 +171,7 @@ function sideAt(p, s, rowNow) {
     if (side && len % 2) side = side === 'RS' ? 'WS' : 'RS';
     start += len;
   }
+  if (side && !(s.parts || []).length) return rowNow % 2 ? (side === 'RS' ? 'WS' : 'RS') : side; // no steps: the section's own first row decides
   return '';
 }
 // rowNow = rows already done in this section (the same number the counter shows, minus one)

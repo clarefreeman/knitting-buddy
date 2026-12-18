@@ -159,6 +159,7 @@ function projectView(p) {
     const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
     return `<div><h3>${x.s.finished ? '✓ ' : ''}${esc(x.s.name)}</h3><div class="label">${x.s.finished ? 'Finished · ' : ''}${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
       ${x.s.target ? `<div class="bar"><i style="width:${x.pct * 100}%"></i></div>` : ''}
+      ${x.s.target && !x.finished && x.left > 0 && x.est > 0 ? `<div class="label" style="margin-top:6px">≈ ${fmtDur(x.est)} left</div>` : ''}
       ${spark(v)}<div class="up">${x.avg ? fmtDur(x.avg) + '/row' : ''}${chg !== null ? ' · ' + (chg >= 0 ? 'Up ' : 'Down ') + Math.abs(chg) + '%' : ''}</div></div>`;
   }).join('');
   const logs = [...p.logs].sort((m, n) => n.start - m.start).slice(0, 30).map(l => {
