@@ -53,8 +53,8 @@ const actions = {
     if (navigator.vibrate) navigator.vibrate(12);
     const y = window.scrollY; render(); window.scrollTo(0, y); // stay put, so the next Row done is right where you left it
   },
-  undo: () => { if (S.active) { S.active.taps.pop(); save(); render(); } },
-  toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); render(); },
+  undo: () => { if (S.active) { S.active.taps.pop(); save(); const y = window.scrollY; render(); window.scrollTo(0, y); } },
+  toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   finish: finishDialog,
   'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt($('#f-rows').value) || 0, mediaFromDialog()); closeDialog(); render(); },
   'discard-session': () => { if (confirm('Discard this session?')) { S.active = null; save(); keepAwake(false); closeDialog(); render(); } },

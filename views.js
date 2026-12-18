@@ -135,7 +135,7 @@ function homeView() {
   const archive = arch.length ? `<button class="arch-head" data-act="toggle-archive" aria-expanded="${!!S.archiveOpen}"><span>Archive · ${arch.length}</span><span class="chev ${S.archiveOpen ? 'open' : ''}">›</span></button>${S.archiveOpen ? `<div class="card arch-list">${arch.map(archRow).join('')}</div>` : ''}` : '';
   return `<header class="hd"><h1>Knitting</h1><span class="date">${todayStr()}</span></header>${activeBanner}
     ${S.projects.length ? `<div class="card"><div class="trip"><div><b>${fmtDur(tot.t)}</b><span>Time</span></div><div><b>${fmtNum(tot.r)}</b><span>Rows</span></div><div><b>${liveP.length}</b><span>Active</span></div></div></div>
-    <div class="eyebrow">Projects</div>${cards}${archive}` : `<div class="card empty"><h2>No projects yet</h2><p>Start one, or load a sample to see what the stats look like.</p></div>`}
+    ${homeGoals()}<div class="eyebrow">Projects</div>${cards}${archive}` : `<div class="card empty"><h2>No projects yet</h2><p>Start one, or load a sample to see what the stats look like.</p></div>`}
     <div class="btns"><button class="btn dark" data-act="new-project">New project</button><button class="btn" data-act="sample">Load sample</button></div>
     <div class="eyebrow" style="margin-top:22px">Your data</div><div class="card"><div class="label" style="margin-bottom:10px">Projects are stored in this browser only. Save a backup to move them to another device or keep a copy.</div>
     <div class="btns"><button class="btn" data-bk="export">Back up</button><label class="btn" style="cursor:pointer">Restore<input type="file" accept="application/json,.json" hidden data-bk-import></label></div>
@@ -185,6 +185,8 @@ function projectView(p) {
       ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
       : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
     </div>
+
+    ${goalsCard(p, st)}
 
     <div class="card" id="pj-pace">
       <div class="head-row"><h2>Pace</h2>${pace}</div>

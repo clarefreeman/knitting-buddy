@@ -465,3 +465,28 @@ dialog .wp-sticky { background: #fff; }
 .tod > div:nth-child(1) i { background: var(--blue); } .tod > div:nth-child(2) i { background: #de76b9; } .tod > div:nth-child(3) i { background: #f5bb49; } .tod > div:nth-child(4) i { background: #ab9e36; }
 .secnote { position: relative; } .secnote.has { padding-right: 30px; }
 .secnote .note-edit { position: absolute; top: 6px; right: 4px; color: var(--muted); }
+
+/* goals */
+.goals .gblock { position: relative; display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 0 24px 14px 0; margin-bottom: 14px; color: var(--ink); }
+.goals .gblock.slim { padding-bottom: 12px; margin-bottom: 12px; }
+.goals .gblock .note-edit { position: absolute; top: 2px; right: 0; color: var(--muted); }
+.goals .ghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; font-size: 16px; }
+.goals .ghead b { font-weight: 500; }
+.gbar { position: relative; height: 10px; background: #efe9dc; border-radius: 99px; margin: 10px 0 6px; }
+.gbar i { display: block; height: 100%; background: var(--blue); border-radius: 99px; }
+.gbar u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #ed6c34; text-decoration: none; }
+.gsplit { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.gsplit .gmark { color: #ed6c34; }
+.gnote { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; font-size: 14px; }
+.gnote b { font-weight: 500; }
+.grow { display: flex; justify-content: space-between; font-size: 14px; margin-top: 8px; }
+.pill.gold { background: #fbe6b4; color: #6b4a07; }
+.gdays { display: flex; gap: 6px; }
+.gdays button { flex: 1; padding: 9px 0; border-radius: 10px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-size: 14px; }
+.gdays button.on { background: var(--dark-green); color: #fff; border-color: var(--dark-green); }
+.gcalc { background: #efe9dc; border-radius: 12px; padding: 12px; margin: 4px 0 14px; font-size: 14px; line-height: 1.45; }
+.gcalc b { font-weight: 500; }
+.gstrip { display: block; width: 100%; text-align: left; color: var(--ink); }
+.gstrip .ghead { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+.gstrip .ghead b { font-weight: 500; }
+.gset { display: block; margin: 0 4px 6px; color: var(--dark-green); font-weight: 500; }
