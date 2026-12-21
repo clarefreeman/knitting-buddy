@@ -38,10 +38,13 @@ const sel = {};
 function finishDialog() {
   const a = S.active; if (!a) return;
   const p = getProject(a.pid), s = p.sections.find(x => x.id === a.sid);
-  const sec = Math.round(elapsed(a));
+  const sec = Math.round(elapsed(a)), cnt = {};
+  Object.keys(a.fl || {}).forEach(i => { if (+i < a.taps.length) cnt[a.fl[i]] = (cnt[a.fl[i]] || 0) + 1; });
+  const sp = Object.entries(cnt).map(([k, n]) => `${n} ${BKINDS[k].toLowerCase()}${n === 1 ? '' : 's'}`);
   openDialog(`<h2>Finish session</h2>
     <p class="label" style="margin-bottom:14px">${esc(s ? s.name : 'Section')} · ${fmtDur(sec)}</p>
-    <label class="field"><span>Rows knitted</span><input id="f-rows" type="number" min="0" value="${a.taps.length}"></label>
+    <label class="field"><span>${sp.length ? 'Regular rows' : 'Rows knitted'}</span><input id="f-rows" type="number" min="0" value="${plainTaps(a)}"></label>
+    ${sp.length ? `<div class="wz-hint" style="margin:-6px 0 14px">Also logged, kept separate: ${sp.join(' and ')}.</div>` : ''}
     ${mediaField(a.media)}
     <div class="btns"><button class="btn" data-act="close">Keep going</button><button class="btn dark" data-act="finish-save">Save session</button></div>
     <button class="btn danger sm" style="margin-top:10px;width:100%" data-act="discard-session">Discard</button>`);
@@ -49,11 +52,15 @@ function finishDialog() {
 function saveActive(rowsOverride, media) {
   const a = S.active; if (!a) return;
   const p = getProject(a.pid); const sec = Math.round(elapsed(a));
-  const rows = rowsOverride ?? a.taps.length;
-  if (sec > 0 || rows > 0) {
-    const rt = a.taps.map((t, i) => Math.round(t - (a.taps[i - 1] || 0)));
-    p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec, rows, src: a.taps.length ? 'taps' : 'timer', rt, ...(media ? { media } : {}) });
+  const fl = a.fl || {}, all = a.taps.map((t, i) => Math.round(t - (a.taps[i - 1] || 0))), sp = {};
+  Object.keys(fl).forEach(i => { if (+i < a.taps.length) { const k = fl[i], x = sp[k] = sp[k] || { sec: 0, rows: 0 }; x.sec += all[i]; x.rows++; } });
+  const nSp = Object.values(sp).reduce((n, x) => n + x.rows, 0), secSp = Object.values(sp).reduce((n, x) => n + x.sec, 0);
+  const rows = rowsOverride != null ? rowsOverride : Math.max(0, a.taps.length - nSp), secReg = Math.max(0, sec - secSp);
+  if (secReg > 0 || rows > 0) {
+    const rt = all.filter((_, i) => !fl[i]);
+    p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec: secReg, rows, src: a.taps.length ? 'taps' : 'timer', rt, ...(media ? { media } : {}) });
   }
+  Object.entries(sp).forEach(([k, x]) => p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec: x.sec, rows: x.rows, src: 'taps', kind: k }));
   S.active = null; save(); keepAwake(false);
 }
 
@@ -85,7 +92,7 @@ function projectDialog(p) {
   const t = $('#p-tpl'); if (t) t.onchange = () => { $('#p-secs').value = TEMPLATES[t.value]; };
 }
 // "I'm already N rows in": adds an untimed starting-point entry so rows count but pace, days knit and streaks don't
-function rowsDone(p, sid) { return p.logs.filter(l => l.sid === sid).reduce((a, l) => a + l.rows, 0); }
+function rowsDone(p, sid) { return p.logs.filter(l => l.sid === sid && !l.kind).reduce((a, l) => a + l.rows, 0); }
 function setRowsDone(p, sid, n) {
   const delta = Math.round(n) - rowsDone(p, sid); if (!delta) return 0;
   const first = p.logs.length ? Math.min(...p.logs.map(l => l.start)) : Date.now();
@@ -108,6 +115,7 @@ function logDialog(p, logId) {
     <label class="field"><span>When</span><input id="l-when" type="datetime-local" value="${dt.toISOString().slice(0, 16)}"></label>
     <div class="two"><label class="field"><span>Minutes</span><input id="l-min" type="number" min="0" step="1" value="${l ? Math.round(l.sec / 60) : ''}"></label>
     <label class="field"><span>Rows</span><input id="l-rows" type="number" min="0" value="${l ? l.rows : ''}"></label></div>
+    <label class="field"><span>Counts as</span><select id="l-kind"><option value="">Regular rows</option>${Object.entries(BKINDS).map(([k, n]) => `<option value="${k}" ${l && l.kind === k ? 'selected' : ''}>${n}s (own stats)</option>`).join('')}</select></label>
     ${mediaField(l && l.media)}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="save-log" data-pid="${p.id}" data-id="${l ? l.id : ''}">Save</button></div>
     ${l ? `<button class="btn danger sm" style="margin-top:10px;width:100%" data-act="delete-log" data-pid="${p.id}" data-id="${l.id}">Delete entry</button>` : ''}`);
@@ -150,12 +158,12 @@ function projectView(p) {
   const other = S.active && !a ? getProject(S.active.pid) : null;
   const pts = sessionPoints(p);
   const segs = p.sections.map(s => `<button class="${s.id === cur ? 'on' : ''}" data-act="pick" data-id="${s.id}">${s.finished ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
-  const rowNow = curPer ? curPer.rows + (a ? a.taps.length : 0) : 0;
+  const rowNow = curPer ? curPer.rows + (a ? plainTaps(a) : 0) : 0;
   const hasEst = st.targetRows || st.manual;
   const projectedStr = hasEst ? fmtDur(st.projected) : '–';
   const leftStr = hasEst ? (st.pct >= 1 && !st.manual ? 'Done' : st.missing ? '–' : fmtDur(st.remaining)) : '–';
   const grid = st.per.map(x => {
-    const v = p.logs.filter(l => l.sid === x.s.id && l.rows > 0 && l.sec > 0).sort((m, n) => m.start - n.start).map(l => l.sec / l.rows);
+    const v = p.logs.filter(l => l.sid === x.s.id && !l.kind && l.rows > 0 && l.sec > 0).sort((m, n) => m.start - n.start).map(l => l.sec / l.rows);
     const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
     return `<div><h3>${x.s.finished ? '✓ ' : ''}${esc(x.s.name)}</h3><div class="label">${x.s.finished ? 'Finished · ' : ''}${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
       ${x.s.target ? `<div class="bar"><i style="width:${x.pct * 100}%"></i></div>` : ''}
@@ -164,7 +172,7 @@ function projectView(p) {
   }).join('');
   const logs = [...p.logs].sort((m, n) => n.start - m.start).slice(0, 30).map(l => {
     const s = p.sections.find(x => x.id === l.sid);
-    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
+    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + BKINDS[l.kind].toLowerCase() : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
   }).join('');
   const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.round(st.pct * 100)}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
   return `<a class="back" href="#/">‹ Projects</a>
@@ -182,7 +190,7 @@ function projectView(p) {
       ${curS ? secPatternLinks(p, curS) : ''}
       ${curS ? `<button class="btn sm secfin ${curS.finished ? 'is' : ''}" data-act="sec-finish" data-pid="${p.id}" data-id="${curS.id}">${curS.finished ? `✓ ${esc(curS.name)} finished · Reopen` : `Mark ${esc(curS.name)} finished`}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
-      <button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
+      ${a ? rowKindHTML(a) : ''}<button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
       ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
       : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
     </div>
@@ -200,7 +208,8 @@ function projectView(p) {
 
     ${seriesCompareHTML(p)}
     <div class="eyebrow">Average by stitch type</div>
-    <div class="card">${kindHTML(p.logs.map(l => ({ l, s: p.sections.find(x => x.id === l.sid) })).filter(x => x.s && x.l.src !== 'set'), `Set a stitch type on each section (Edit project → Sections) to see ribbing, stockinette, colorwork and pattern averages. Your overall average is ${st.avg ? fmtDur(st.avg) + ' a row' : 'not available yet'}.`)}</div>
+    <div class="card">${kindHTML(p.logs.map(l => ({ l, s: p.sections.find(x => x.id === l.sid) })).filter(x => x.s && x.l.src !== 'set' && !x.l.kind), `Set a stitch type on each section (Edit project → Sections) to see ribbing, stockinette, colorwork and pattern averages. Your overall average is ${st.avg ? fmtDur(st.avg) + ' a row' : 'not available yet'}.`)}</div>
+    ${bindoffCard(p, st)}
     <div id="pj-patterns">${patternsCard(p)}</div>
 
     <div id="pj-charts">${chartsCard(p)}</div>
@@ -222,3 +231,12 @@ function updateTimer() {
   const t = $('[data-timer]'); if (t) t.textContent = fmtClock(elapsed(a));
 }
 setInterval(updateTimer, 500);
+
+// bind-off rounds get their own numbers; they never feed the row averages above
+function bindoffCard(p, st) {
+  const k = Object.keys(BKINDS).filter(x => st.special[x] && (st.special[x].rows || st.special[x].sec)); if (!k.length) return '';
+  return `<div class="eyebrow">Bind-off rounds</div><div class="card"><div class="kinds">${k.map(x => { const v = st.special[x]; return `<div class="kind"><div><b>${BKINDS[x]}s</b><span class="label">${plural(v.rows, 'round')} · ${fmtDur(v.sec)}</span></div><b>${v.rows ? fmtDur(v.sec / v.rows) + '/round' : '–'}</b></div>`; }).join('')}</div>
+    <div class="label" style="margin-top:10px">Kept out of your row counts and averages.</div></div>`;
+}
+// "Next row is…" under the timer: applies to the next Row done, then goes back to a regular row
+const rowKindHTML = a => `<div class="rowkind"><span class="label">Next row is</span><div class="seg">${[['', 'Regular'], ['bs', 'Bind-off setup'], ['bo', 'Bind-off']].map(([v, l]) => `<button class="${(a.nk || '') === v ? 'on' : ''}" data-act="rowkind" data-k="${v}">${l}</button>`).join('')}</div></div>`;

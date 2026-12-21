@@ -200,7 +200,7 @@ function chScrollToRow() {
 }
 function chRowDone() {
   const { ch, p } = CH; ch.done++; ch.col_ = 0;
-  if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); S.active.taps.push(elapsed(S.active)); }
+  if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); tapRow(S.active); }
   if (navigator.vibrate) navigator.vibrate(12);
   save(); chSync(true);
 }
@@ -247,7 +247,7 @@ function chAction(el) {
     finish: finishDialog,
     start: () => { startSession(CH.p.id, selectedSection(CH.p)); chSync(); },
     rowup: () => { CH.ch.done++; CH.ch.col_ = 0; save(); chSync(true); },
-    rowdown: () => { CH.ch.done = Math.max(0, CH.ch.done - 1); CH.ch.col_ = 0; if (S.active && S.active.pid === CH.p.id) S.active.taps.pop(); save(); chSync(true); }
+    rowdown: () => { CH.ch.done = Math.max(0, CH.ch.done - 1); CH.ch.col_ = 0; if (S.active && S.active.pid === CH.p.id) untapRow(S.active); save(); chSync(true); }
   };
   if (A[k]) A[k]();
 }

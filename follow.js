@@ -280,7 +280,7 @@ function cfSess() {
   const box = $('#cf-sess'); if (!box || !CF) return; const p = CF.p, a = S.active && S.active.pid === p.id ? S.active : null, other = S.active && !a;
   const st = stats(p), sid = selectedSection(p), per = st.per.find(x => x.s.id === sid);
   box.innerHTML = `<div class="cf-sec"><select id="cf-secsel" aria-label="Section">${p.sections.map(s => `<option value="${s.id}" ${s.id === sid ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
-    <span class="meta">${per ? 'Row ' + (per.rows + (a ? a.taps.length : 0) + 1) + (per.s.target ? ' of ' + per.s.target : '') : ''}${a ? ' · <span data-timer>' + fmtClock(elapsed(a)) + '</span>' : ''}</span></div>
+    <span class="meta">${per ? 'Row ' + (per.rows + (a ? plainTaps(a) : 0) + 1) + (per.s.target ? ' of ' + per.s.target : '') : ''}${a ? ' · <span data-timer>' + fmtClock(elapsed(a)) + '</span>' : ''}</span></div>
     <div class="cf-sbtn">${a ? `<button class="btn sm" data-cf="s-pause">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn sm" data-cf="s-finish">Finish</button>` : `<button class="btn sm" data-cf="s-timer" ${other ? 'disabled' : ''}>Start timer</button>`}</div>`;
 }
 function cfDraw() {
@@ -371,7 +371,7 @@ function cfReadout() {
 }
 // The chart round and the section's row are one counter: round = rows done in the selected section + 1 (+ a per-section offset, for a section that starts partway down the chart).
 const cfSid = () => selectedSection(CF.p);
-const cfTaps = () => (S.active && S.active.pid === CF.p.id && S.active.sid === cfSid() ? S.active.taps.length : 0);
+const cfTaps = () => (S.active && S.active.pid === CF.p.id && S.active.sid === cfSid() ? plainTaps(S.active) : 0);
 const cfDoneRows = () => rowsDone(CF.p, cfSid()) + cfTaps();
 const cfOff = () => ((CF.cf.off || {})[cfSid()] || 0);
 function cfSync() {
@@ -384,7 +384,7 @@ function cfDone() {
   const c = CF.cf, p = CF.p; if (c.fin) return;
   // every finished round is a finished row of the section: timed when a timer is running, otherwise an untimed row so the count still moves
   c.hist = c.hist || []; if (c.hist.length > 40) c.hist.shift();
-  if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); S.active.taps.push(elapsed(S.active)); c.hist.push('tap'); }
+  if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); tapRow(S.active); c.hist.push('tap'); }
   else { const lg = { id: uid(), sid: cfSid(), start: Date.now(), sec: 0, rows: 1, src: 'set' }; p.logs.push(lg); bumpStatus(p); c.hist.push(lg.id); }
   if (navigator.vibrate) navigator.vibrate(12); save(); cfPv(); cfDraw();
 }
@@ -399,9 +399,9 @@ function cfBack() {
   if (c.c > 1 && !c.fin) { c.c = 1; c.rn = 1; CF.rcache = {}; CF.rseg = {}; save(); return cfDraw(); }      // restart this round
   if (cfDoneRows() < 1) return;
   const h = (c.hist || []).pop();
-  if (h === 'tap') { if (cfTaps()) S.active.taps.pop(); else setRowsDone(p, cfSid(), rowsDone(p, cfSid()) - 1); }
+  if (h === 'tap') { if (cfTaps()) untapRow(S.active); else setRowsDone(p, cfSid(), rowsDone(p, cfSid()) - 1); }
   else if (h && p.logs.some(l => l.id === h)) p.logs = p.logs.filter(l => l.id !== h);
-  else if (cfTaps()) S.active.taps.pop(); else setRowsDone(p, cfSid(), rowsDone(p, cfSid()) - 1);
+  else if (cfTaps()) untapRow(S.active); else setRowsDone(p, cfSid(), rowsDone(p, cfSid()) - 1);
   if ((c.rp || 1) > 1) { c.rp--; c.off = c.off || {}; c.off[cfSid()] = cfOff() + 1; } else if ((c.times || 1) > 1) c.rpset = c.times;
   c.pend = 9999; save(); cfPv(); cfDraw();
 }

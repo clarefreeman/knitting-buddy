@@ -13,12 +13,12 @@ const gLeft = d => Math.round((d - iToday()) / 864e5);
 // time and rows knitted in the week starting at `from`, across every project (rows set by hand don't count)
 function gTotals(from, to) {
   let sec = 0, rows = 0;
-  S.projects.forEach(p => p.logs.forEach(l => { if (l.start >= from && l.start < to && l.src !== 'set') { sec += l.sec; rows += l.rows; } }));
+  S.projects.forEach(p => p.logs.forEach(l => { if (l.start >= from && l.start < to && l.src !== 'set') { sec += l.sec; if (!l.kind) rows += l.rows; } }));
   return { sec, rows };
 }
 function gWeek() {
   const f = +gWeekStart(), t = gTotals(f, f + 7 * 864e5), a = S.active;
-  if (a && a.start >= f) { t.sec += elapsed(a); t.rows += a.taps.length; }
+  if (a && a.start >= f) { t.sec += elapsed(a); t.rows += plainTaps(a); }
   t.left = 7 - new Date().getDay();
   return t;
 }
@@ -31,7 +31,7 @@ function gPastWeeks() {
 // rows per day on the days you actually knit this project, over the last 28 days
 function gAvgPerDay(p) {
   const from = Date.now() - 28 * 864e5, days = new Set(); let rows = 0;
-  p.logs.forEach(l => { if (l.start >= from && l.src !== 'set' && l.rows > 0) { rows += l.rows; days.add(dayKey(l.start)); } });
+  p.logs.forEach(l => { if (l.start >= from && l.src !== 'set' && !l.kind && l.rows > 0) { rows += l.rows; days.add(dayKey(l.start)); } });
   return days.size ? rows / days.size : 0;
 }
 // knitting days from today to `to`, both included

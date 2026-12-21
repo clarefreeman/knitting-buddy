@@ -490,3 +490,9 @@ dialog .wp-sticky { background: #fff; }
 .gstrip .ghead { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
 .gstrip .ghead b { font-weight: 500; }
 .gset { display: block; margin: 0 4px 6px; color: var(--dark-green); font-weight: 500; }
+
+.rowkind { margin: 0 0 12px; }
+.rowkind .label { display: block; margin: 0 0 6px 4px; }
+.rowkind .seg button { text-align: center; }
+.rowkind .seg button { padding: 6px 10px; font-size: 13px; flex: 1 1 auto; }
+#pj-knit .rowkind .seg button.on { background: #4b1434; }

@@ -49,11 +49,12 @@ const actions = {
     if (!S.active) { if (selectedSection(p)) { startSession(p.id, selectedSection(p)); render(); } return; } // first press just starts the clock
     if (S.active.pid !== p.id) return;
     if (!S.active.resumedAt) { S.active.resumedAt = Date.now(); }
-    S.active.taps.push(elapsed(S.active)); save();
+    tapRow(S.active); save();
     if (navigator.vibrate) navigator.vibrate(12);
     const y = window.scrollY; render(); window.scrollTo(0, y); // stay put, so the next Row done is right where you left it
   },
-  undo: () => { if (S.active) { S.active.taps.pop(); save(); const y = window.scrollY; render(); window.scrollTo(0, y); } },
+  rowkind: t => { if (!S.active) return; S.active.nk = t.dataset.k || ''; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  undo: () => { if (S.active) { untapRow(S.active); save(); const y = window.scrollY; render(); window.scrollTo(0, y); } },
   toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   finish: finishDialog,
   'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt($('#f-rows').value) || 0, mediaFromDialog()); closeDialog(); render(); },
@@ -64,10 +65,10 @@ const actions = {
   'edit-log': t => logDialog(getProject(t.dataset.pid), t.dataset.id),
   'save-log': t => {
     const p = getProject(t.dataset.pid); const when = new Date($('#l-when').value);
-    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 };
+    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 }, kind = $('#l-kind').value;
     const media = mediaFromDialog();
-    if (t.dataset.id) { const lg = p.logs.find(l => l.id === t.dataset.id); Object.assign(lg, data); if (media) lg.media = media; else delete lg.media; }
-    else { p.logs.push({ id: uid(), src: 'manual', ...data, ...(media ? { media } : {}) }); bumpStatus(p); }
+    if (t.dataset.id) { const lg = p.logs.find(l => l.id === t.dataset.id); Object.assign(lg, data); if (kind) lg.kind = kind; else delete lg.kind; if (media) lg.media = media; else delete lg.media; }
+    else { p.logs.push({ id: uid(), src: 'manual', ...data, ...(kind ? { kind } : {}), ...(media ? { media } : {}) }); bumpStatus(p); }
     save(); closeDialog(); render();
   },
   'delete-log': t => { const p = getProject(t.dataset.pid); p.logs = p.logs.filter(l => l.id !== t.dataset.id); save(); closeDialog(); render(); },

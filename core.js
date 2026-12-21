@@ -10,6 +10,12 @@ function load() {
   return { projects: [], active: null, draft: null };
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+// A row can be flagged as a bind-off setup round ('bs') or a bind-off round ('bo'): it keeps its time, but stays out of the row counts and averages.
+// While knitting, a.nk is the flag for the next Row done and a.fl maps tap number -> flag; saved sessions split those rows into their own log entries (log.kind).
+const BKINDS = { bs: 'Bind-off setup round', bo: 'Bind-off round' };
+const tapRow = a => { a.taps.push(elapsed(a)); if (a.nk) { (a.fl = a.fl || {})[a.taps.length - 1] = a.nk; a.nk = ''; } };
+const untapRow = a => { if (a.fl) delete a.fl[a.taps.length - 1]; a.taps.pop(); };
+const plainTaps = a => a.taps.length - (a.fl ? Object.keys(a.fl).filter(i => +i < a.taps.length).length : 0);
 const getProject = id => S.projects.find(p => p.id === id);
 
 // ---------- formatting ----------
@@ -135,16 +141,17 @@ function kindHTML(arr, hint) {
 function prevTotals(pp) {
   const t = {}; if (!pp) return t;
   pp.sections.forEach(s => { t[s.id] = { sec: 0, rows: 0, ts: 0, tr: 0, cast: s.kind === 'cast' }; });
-  pp.logs.forEach(l => { const x = t[l.sid]; if (!x) return; x.sec += l.sec; x.rows += l.rows; if (l.rows > 0 && l.sec > 0) { x.ts += l.sec; x.tr += l.rows; } });
+  pp.logs.forEach(l => { const x = t[l.sid]; if (!x || l.kind) return; x.sec += l.sec; x.rows += l.rows; if (l.rows > 0 && l.sec > 0) { x.ts += l.sec; x.tr += l.rows; } });
   return t;
 }
 function stats(p) {
   const prevP = p.prev ? getProject(p.prev) : null, prevT = prevTotals(prevP); let prevUsed = false;
   const sec = {}, rows = {}, timedSec = {}, timedRows = {};
   p.sections.forEach(s => { sec[s.id] = 0; rows[s.id] = 0; timedSec[s.id] = 0; timedRows[s.id] = 0; });
-  let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
+  let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const special = {}, castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
   p.logs.forEach(l => {
     if (!(l.sid in sec)) return;
+    if (l.kind) { sec[l.sid] += l.sec; totalSec += l.sec; const x = special[l.kind] = special[l.kind] || { sec: 0, rows: 0 }; x.sec += l.sec; x.rows += l.rows; return; } // bind-off rounds: time counts, rows and averages don't
     sec[l.sid] += l.sec; rows[l.sid] += l.rows; totalSec += l.sec; totalRows += l.rows;
     if (l.rows > 0 && l.sec > 0) { timedSec[l.sid] += l.sec; timedRows[l.sid] += l.rows; if (!castIds.has(l.sid)) { tS += l.sec; tR += l.rows; } }
   });
@@ -166,14 +173,14 @@ function stats(p) {
     if (!s.target) { if (s.estH > 0) { manual++; remaining += fin ? 0 : Math.max(0, s.estH * 3600 - sec[s.id]); } else if (prevT[s.prevId] && prevT[s.prevId].sec > 0 && s.kind !== 'cast') { manual++; remaining += fin ? 0 : Math.max(0, prevT[s.prevId].sec - sec[s.id]); if (!fin) prevUsed = true; } else if (s.kind !== 'cast' && !fin) skipped.push(s.name); }
     return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
   });
-  return { totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
+  return { special, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
 }
 function allTimePace() {
   let s = 0, st = 0;
   S.projects.forEach(p => { const x = stats(p); if (x.secPerStitch) { s += 1; st += x.secPerStitch; } });
   return s ? st / s : 0;
 }
-const sessionPoints = p => p.logs.filter(l => l.rows > 0 && l.sec > 0 && !isCast(p, l.sid)).sort((a, b) => a.start - b.start).map(l => l.sec / l.rows);
+const sessionPoints = p => p.logs.filter(l => l.rows > 0 && l.sec > 0 && !isCast(p, l.sid) && !l.kind).sort((a, b) => a.start - b.start).map(l => l.sec / l.rows);
 
 // ---------- charts ----------
 function areaChart(vals, { w = 520, h = 120, color = '#7c94f8', dot = true, id = 'g' } = {}) {

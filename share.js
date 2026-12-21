@@ -43,7 +43,7 @@ function ball(x, cx, cy, r) {
 }
 
 function insights(p) {
-  const logs = p.logs.filter(l => l.src !== 'set' && p.sections.find(s => s.id === l.sid));
+  const logs = p.logs.filter(l => l.src !== 'set' && !l.kind && p.sections.find(s => s.id === l.sid));
   const st = stats(p);
   const days = {}; const hours = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
   logs.forEach(l => {
@@ -159,7 +159,7 @@ async function buildSlides(p) {
   }
   // 6 — what kept you company (only when sessions were paired with something)
   if (typeof mediaStats === 'function') {
-    const arr = p.logs.filter(l => l.src !== 'set').map(l => ({ l, s: p.sections.find(s => s.id === l.sid) })).filter(x => x.s), M = mediaStats(arr);
+    const arr = p.logs.filter(l => l.src !== 'set' && !l.kind).map(l => ({ l, s: p.sections.find(s => s.id === l.sid) })).filter(x => x.s), M = mediaStats(arr);
     if (M.items.length) {
       const [c, x] = mk('#e3d4f2'); frame(x, 'Good company', null);
       const top = M.items[0], nm = top.m.name.length > 28 ? top.m.name.slice(0, 27) + '…' : top.m.name, fs = nm.length > 18 ? 84 : nm.length > 11 ? 116 : 150;

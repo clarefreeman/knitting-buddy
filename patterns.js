@@ -323,7 +323,7 @@ function pvRepUi() {
 function pvBack() {
   // undo the last "Row done": drop the logged tap (if a timer is running) and step the marker back, including back through a repeat pass
   const a = S.active && S.active.pid === PV.p.id ? S.active : null, steps = pvSteps(), pat = PV.pat;
-  if (a && a.taps.length) a.taps.pop();
+  if (a && a.taps.length) untapRow(a);
   const m = pvMark(), L = pat.loop;
   if (steps && L && L.page === PV.n && m.ix === L.a && L.pass > 1) { L.pass--; L.left++; m.ix = L.b; pvBand(); save(); pvVisible(); }
   else pvNudge(-1);
@@ -349,7 +349,7 @@ function pvBar() {
   const bar = $('#pv-bar'); if (!bar || !PV) return; const p = PV.p;
   const a = S.active && S.active.pid === p.id ? S.active : null, other = S.active && !a;
   const st = stats(p), sid = selectedSection(p), per = st.per.find(x => x.s.id === sid);
-  bar.innerHTML = `<div style="min-width:0"><b>${per ? esc(per.s.name) : ''}</b><div class="meta">${per ? 'Row ' + (per.rows + (a ? a.taps.length : 0) + 1) + (per.s.target ? ' of ' + per.s.target : '') : ''}${a ? ' · <span data-timer>' + fmtClock(elapsed(a)) + '</span>' : ''}</div>
+  bar.innerHTML = `<div style="min-width:0"><b>${per ? esc(per.s.name) : ''}</b><div class="meta">${per ? 'Row ' + (per.rows + (a ? plainTaps(a) : 0) + 1) + (per.s.target ? ' of ' + per.s.target : '') : ''}${a ? ' · <span data-timer>' + fmtClock(elapsed(a)) + '</span>' : ''}</div>
       <button class="btn sm" style="margin-top:6px" data-pv="back" aria-label="Go back a row and undo the last Row done">↶ Back a row</button></div>
     <div style="display:flex;gap:8px"><button class="btn" data-pv="up" aria-label="Previous row">▲</button><button class="btn" data-pv="down" aria-label="Next row">▼</button>
     ${a ? '' : `<button class="btn" data-pv="timer" ${other ? 'disabled' : ''}>Timer</button>`}<button class="btn dark" data-pv="tap">Row done</button></div>
@@ -440,7 +440,7 @@ function pvAction(k, el) {
     },
     tap: () => {
       const p = PV.p; // always moves the marker on; also logs the row when a timer is running
-      if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); S.active.taps.push(elapsed(S.active)); save(); }
+      if (S.active && S.active.pid === p.id) { if (!S.active.resumedAt) S.active.resumedAt = Date.now(); tapRow(S.active); save(); }
       if (navigator.vibrate) navigator.vibrate(12);
       if (pat.auto) pvAdvance();
       pvBar();

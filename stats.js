@@ -28,8 +28,8 @@ function stAllLogs() {
 }
 const stSum = arr => {
   const days = new Set(arr.map(x => dayKey(x.l.start)));
-  const sec = arr.reduce((a, x) => a + x.l.sec, 0), rows = arr.reduce((a, x) => a + x.l.rows, 0), sts = arr.reduce((a, x) => a + x.l.rows * (x.s.sts || 0), 0);
-  const timed = arr.filter(x => x.l.rows > 0 && x.l.sec > 0 && x.s.kind !== 'cast'), tr = timed.reduce((a, x) => a + x.l.rows, 0), ts = timed.reduce((a, x) => a + x.l.sec, 0);
+  const sec = arr.reduce((a, x) => a + x.l.sec, 0), rows = arr.reduce((a, x) => a + (x.l.kind ? 0 : x.l.rows), 0), sts = arr.reduce((a, x) => a + (x.l.kind ? 0 : x.l.rows) * (x.s.sts || 0), 0);
+  const timed = arr.filter(x => x.l.rows > 0 && x.l.sec > 0 && !x.l.kind && x.s.kind !== 'cast'), tr = timed.reduce((a, x) => a + x.l.rows, 0), ts = timed.reduce((a, x) => a + x.l.sec, 0);
   return { sec, rows, sts, days: days.size, sessions: arr.length, avg: tr ? ts / tr : 0 };
 };
 
