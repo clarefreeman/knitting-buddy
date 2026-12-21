@@ -498,3 +498,6 @@ dialog .wp-sticky { background: #fff; }
 #pj-knit .rowkind .seg button.on { background: #4b1434; }
 
 .appver { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 0 24px; opacity: .8; }
+
+.flines { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 0; }
+.flines .seg button i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }

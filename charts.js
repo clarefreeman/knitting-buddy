@@ -33,7 +33,34 @@ function newChart(name, w, h, round, pal) {
 function resizeChart(ch, w, h) { // anchored bottom-right, since charts start at the bottom right
   const sym = Array.from({ length: h }, () => Array(w).fill('k')), col = Array.from({ length: h }, () => Array(w).fill(0));
   for (let r = 0; r < Math.min(h, ch.h); r++) for (let d = 0; d < Math.min(w, ch.w); d++) { sym[r][w - 1 - d] = ch.sym[r][ch.w - 1 - d]; col[r][w - 1 - d] = ch.col[r][ch.w - 1 - d]; }
-  ch.w = w; ch.h = h; ch.sym = sym; ch.col = col; ch.done = Math.min(ch.done, h * 1000); ch.col_ = Math.min(ch.col_, w - 1);
+  ch.marks = (ch.marks || []).filter(m => m.r < h && m.x < w); ch.w = w; ch.h = h; ch.sym = sym; ch.col = col; ch.done = Math.min(ch.done, h * 1000); ch.col_ = Math.min(ch.col_, w - 1);
+}
+// Float marks: ch.marks = [{ k, r, x }]. r is the row counted from the bottom (0 = row 1) and x counts from the right edge, so resizing keeps them in place.
+//   'catch'  : the float is caught on one stitch; x is that stitch's column from the right (0 = the rightmost stitch).
+//   'ladder' : a ladderback jacquard stitch sits between two stitches of that row; x is how many stitches lie to the right of the gap (1 .. w-1).
+const FMARKS = { catch: { name: 'Catch float', color: '#367272' }, ladder: { name: 'Ladderback', color: '#de76b9' } };
+// each kind has a default colour; a chart can pick its own in ch.mcol
+const markColor = (ch, k) => ((ch.mcol || {})[k]) || (FMARKS[k] || FMARKS.catch).color;
+// o: { x0, y0, cs, iL, jT, cols, rows } - where the chart's left column / top row land on the canvas, and which part of the chart is showing
+function chPaintMarks(x, ch, o) {
+  const X = c => o.x0 + (c - o.iL) * o.cs, Y = j => o.y0 + (j - o.jT) * o.cs;
+  (ch.marks || []).forEach(m => {
+    const f = { color: markColor(ch, m.k) }, j = ch.h - 1 - m.r; if (j < o.jT || j >= o.jT + o.rows) return;
+    x.save(); x.lineCap = 'round';
+    if (m.k === 'ladder') {
+      const bx = X(ch.w - m.x); if (bx < o.x0 - 1 || bx > o.x0 + o.cols * o.cs + 1) { x.restore(); return; }
+      const y0 = Y(j) + o.cs * .12, y1 = Y(j + 1) - o.cs * .12;
+      x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.moveTo(bx, y0); x.lineTo(bx, y1); x.stroke();
+      x.strokeStyle = f.color; x.lineWidth = 3.5; x.beginPath(); x.moveTo(bx, y0); x.lineTo(bx, y1); x.stroke();
+    } else {
+      const c = ch.w - 1 - m.x; if (c < o.iL || c >= o.iL + o.cols) { x.restore(); return; }
+      const cx = X(c) + o.cs / 2, cy = Y(j) + o.cs / 2, rad = Math.max(3, o.cs * .3);
+      x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, rad, 0, 7); x.stroke();
+      x.strokeStyle = f.color; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, rad, 0, 7); x.stroke();
+      x.fillStyle = f.color; x.beginPath(); x.arc(cx, cy, Math.max(1.5, rad * .32), 0, 7); x.fill();
+    }
+    x.restore();
+  });
 }
 const isRS = (ch, r) => ch.round || r % 2 === 0;
 const lum = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
@@ -92,9 +119,12 @@ function chTools() {
   if (CH.mode === 'edit') {
     box.innerHTML = `<div class="card" style="padding:12px">
       <div class="symrow">${SYMS.map(s => `<button class="symbtn ${CH.layer === 'sym' && CH.sym === s.id ? 'on' : ''}" title="${s.label}" data-ch="sym" data-id="${s.id}"><img src="${symIcon(s.id)}" alt="${s.label}"></button>`).join('')}</div>
-      <div class="label" style="margin:6px 0 10px">Painting: ${CH.layer === 'sym' ? SYMS.find(s => s.id === CH.sym).label.toLowerCase() : chColName(CH.p, ch, CH.col).toLowerCase().replace(/^color /, 'color ')}</div>
+      <div class="label" style="margin:6px 0 10px">${CH.layer === 'line' ? 'Placing floats and ladderbacks' : 'Painting: ' + (CH.layer === 'sym' ? SYMS.find(s => s.id === CH.sym).label.toLowerCase() : chColName(CH.p, ch, CH.col).toLowerCase().replace(/^color /, 'color '))}</div>
       <div class="symrow">${ch.colors.map((c, i) => `<button class="swatch ${CH.layer === 'col' && CH.col === i ? 'on' : ''}" style="background:${c}" title="${esc(chColName(CH.p, ch, i))}" data-ch="color" data-i="${i}">${LETTERS[i]}</button>`).join('')}
         <label class="btn sm" style="margin-left:auto">Change color <input type="color" hidden data-chcolor value="${ch.colors[CH.col]}"></label></div>
+      <div class="flines"><button class="btn sm ${CH.layer === 'line' ? 'dark' : ''}" data-ch="linemode">Floats &amp; ladderbacks</button>${CH.layer === 'line' ? `<div class="seg">${Object.entries(FMARKS).map(([k, f]) => `<button class="${CH.lk === k ? 'on' : ''}" data-ch="linekind" data-k="${k}"><i style="background:${markColor(ch, k)}"></i>${f.name}</button>`).join('')}</div>
+        <label class="btn sm">Change color <input type="color" hidden data-mcolor value="${markColor(ch, CH.lk || 'catch')}"></label>
+        <div class="label" style="margin:8px 0 0;flex-basis:100%">${CH.lk === 'ladder' ? 'Tap the edge between two stitches, in the row where the ladderback goes.' : 'Tap the stitch where the float gets caught.'} Tap a mark again to remove it.${(ch.marks || []).length ? ' <button class="linkbtn" data-ch="lineclear">Remove all</button>' : ''}</div>` : ''}</div>
       <div class="pv-tools" style="margin:12px 0 0"><div class="pv-grp"><button class="btn sm" data-ch="zout">−</button><span class="label">Size</span><button class="btn sm" data-ch="zin">+</button></div>
         <button class="btn sm ${CH.mirror ? 'dark' : ''}" data-ch="mirror">Mirror: ${CH.mirror ? 'on' : 'off'}</button>
         <button class="btn sm ${CH.pan ? 'dark' : ''}" data-ch="pan">Touch scroll: ${CH.pan ? 'on' : 'off'}</button>
@@ -143,6 +173,7 @@ function chDraw() {
   for (let r = 0; r < ch.h; r++) { const rs = isRS(ch, r), Y = MG.t + (ch.h - 1 - r) * cs + cs / 2; x.textAlign = rs ? 'left' : 'right'; x.fillText(String(r + 1), rs ? MG.l + ch.w * cs + 8 : MG.l - 8, Y); }
   x.textAlign = 'center'; x.textBaseline = 'top';
   for (let c = 0; c < ch.w; c++) { const n = ch.w - c; if (cs >= 20 || n % 5 === 0 || n === 1) x.fillText(String(n), MG.l + c * cs + cs / 2, MG.t + ch.h * cs + 6); }
+  chPaintMarks(x, ch, { x0: MG.l, y0: MG.t, cs, iL: 0, jT: 0, cols: ch.w, rows: ch.h });
   if (knit) {
     const rtl = isRS(ch, cur);
     for (let r = 0; r < ch.h; r++) if (r < cur) { x.fillStyle = 'rgba(34,36,51,.16)'; x.fillRect(MG.l, MG.t + (ch.h - 1 - r) * cs, ch.w * cs, cs); }
@@ -172,11 +203,20 @@ function rowText(ch, r) {
   const text = runs.map(([t, n]) => { const [a, ...rest] = t.split(' '); return a + (n > 1 ? n : '') + (rest.length ? ' (' + rest.join(' ') + ')' : ''); }).join(', ');
   return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (ch.rep ? ` · repeat stitches ${ch.rep.a}–${ch.rep.b} as needed` : ''), sts: tok.length };
 }
+// the marks on a row, in the order you meet them: stitch numbers count the way you work the row (right to left on right-side rows)
+function markText(ch, r) {
+  const rtl = isRS(ch, r), ms = (ch.marks || []).filter(m => m.r === r); if (!ms.length) return '';
+  const num = m => (m.k === 'catch' ? (rtl ? m.x + 1 : ch.w - m.x) : (rtl ? m.x : ch.w - m.x)); // catch: its stitch number; ladder: the stitch before the gap
+  const sorted = [...ms].sort((a, b) => num(a) - num(b) || (a.k < b.k ? -1 : 1));
+  return sorted.map(m => m.k === 'catch'
+    ? `<div class="label" style="margin-bottom:4px;color:${markColor(ch, 'catch')}">Catch the float on stitch ${num(m)}</div>`
+    : `<div class="label" style="margin-bottom:4px;color:${markColor(ch, 'ladder')}">Ladderback between stitch ${num(m)} and ${num(m) + 1}</div>`).join('');
+}
 function chWritten() {
   const { ch } = CH, cur = ch.done % ch.h, colorwork = ch.col.some(row => row.some(v => v));
   const legend = colorwork ? `<div class="label" style="margin:8px 0">${ch.colors.map((c, i) => `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c};border:1px solid #d5cdbb;vertical-align:-1px"></span> ${LETTERS[i]}${chYarnName(CH.p, ch, i) ? ' ' + esc(chYarnName(CH.p, ch, i)) : ''}`).join(' &nbsp; ')}</div>` : '';
   $('#ch-text').innerHTML = legend + Array.from({ length: ch.h }, (_, r) => { const t = rowText(ch, r); const on = CH.mode === 'knit' && r === cur;
-    return `<div class="step" style="${on ? 'background:#fdf0cf;border-radius:12px;padding:10px 12px;margin:6px 0;border-top:0' : ''}"><h3>${t.head}<em>${t.sts} sts</em></h3><div style="margin-bottom:8px">${esc(t.text)}</div></div>`; }).join('');
+    return `<div class="step" style="${on ? 'background:#fdf0cf;border-radius:12px;padding:10px 12px;margin:6px 0;border-top:0' : ''}"><h3>${t.head}<em>${t.sts} sts</em></h3>${markText(ch, r)}<div style="margin-bottom:8px">${esc(t.text)}</div></div>`; }).join('');
 }
 
 // ---------- tracking ----------
@@ -234,6 +274,9 @@ function chAction(el) {
     delete: () => { if (!confirm('Delete this chart?')) return; const p = getProject(d.pid); p.charts = p.charts.filter(c => c.id !== d.id); save(); closeDialog(); const h = '#/p/' + p.id; if (location.hash === h) render(); else location.hash = h; },
     mode: () => { if (d.m === 'knit') return followChartOpen(CH.p.id, CH.ch.id); CH.mode = d.m; chRenderAll(); },
     follow: () => followChartOpen(d.pid, d.id),
+    linemode: () => { CH.layer = CH.layer === 'line' ? 'sym' : 'line'; if (!CH.lk) CH.lk = 'catch'; tools(); },
+    linekind: () => { CH.lk = d.k; tools(); },
+    lineclear: () => { if (!confirm('Remove all the float and ladderback marks from this chart?')) return; CH.ch.marks = []; save(); tools(); },
     sym: () => { CH.layer = 'sym'; CH.sym = d.id; tools(); },
     color: () => { CH.layer = 'col'; CH.col = +d.i; tools(); },
     zin: () => { CH.cs = Math.min(56, CH.cs + 4); chSync(); },
@@ -261,7 +304,17 @@ function chBind() {
     cols.forEach(cc => { if (CH.layer === 'sym') ch.sym[r][cc] = CH.sym; else ch.col[r][cc] = CH.col; });
     chDraw();
   };
-  cv.addEventListener('pointerdown', e => { if (CH.mode !== 'edit' || (CH.pan && e.pointerType === 'touch')) return; down = true; cv.setPointerCapture(e.pointerId); paint(cellAt(e)); });
+  const placeMark = e => { // a stitch (catch float) or the edge between two stitches (ladderback), in the row that was tapped
+    const r = cv.getBoundingClientRect(), { ch, cs } = CH, px = e.clientX - r.left - MG.l, py = e.clientY - r.top - MG.t, j = Math.floor(py / cs), row = ch.h - 1 - j;
+    if (row < 0 || row >= ch.h || px < -cs / 2 || px > ch.w * cs + cs / 2) return;
+    let m;
+    if (CH.lk === 'ladder') { const bc = Math.round(px / cs); if (bc < 1 || bc > ch.w - 1) return; m = { k: 'ladder', r: row, x: ch.w - bc }; }
+    else { const c = Math.floor(px / cs); if (c < 0 || c >= ch.w) return; m = { k: 'catch', r: row, x: ch.w - 1 - c }; }
+    const ls = ch.marks = ch.marks || [], i = ls.findIndex(q => q.k === m.k && q.r === m.r && q.x === m.x);
+    if (i >= 0) ls.splice(i, 1); else ls.push(m);
+    save(); chDraw(); chWritten(); chTools();
+  };
+  cv.addEventListener('pointerdown', e => { if (CH.mode !== 'edit' || (CH.pan && e.pointerType === 'touch')) return; if (CH.layer === 'line') return placeMark(e); down = true; cv.setPointerCapture(e.pointerId); paint(cellAt(e)); });
   cv.addEventListener('pointermove', e => { if (down) paint(cellAt(e)); });
   const up = () => { if (down) { down = false; save(); chWritten(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -279,3 +332,11 @@ document.addEventListener('input', e => {
   const sw = document.querySelector(`.swatch[data-i="${CH.col}"]`); if (sw) sw.style.background = e.target.value;
 });
 document.addEventListener('change', e => { if (e.target.dataset.chcolor !== undefined) save(); });
+
+// the colour of the float / ladderback marks, per kind, saved with the chart
+document.addEventListener('input', e => {
+  if (e.target.dataset.mcolor === undefined || !CH) return;
+  const k = CH.lk || 'catch', ch = CH.ch; (ch.mcol = ch.mcol || {})[k] = e.target.value; chDraw(); chWritten();
+  const dot = document.querySelector(`[data-ch="linekind"][data-k="${k}"] i`); if (dot) dot.style.background = e.target.value;
+});
+document.addEventListener('change', e => { if (e.target.dataset.mcolor !== undefined) save(); });

@@ -312,6 +312,7 @@ function cfDraw() {
   x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.strokeRect(gl + 1, cy + 1, cols * cs - 2, cs - 2);
   const cx = gl + (i - iL) * cs; if (c.c <= rw) { x.lineWidth = 3.5; x.strokeStyle = '#222433'; x.strokeRect(cx + 1, cy + 1, cs - 2, cs - 2); x.lineWidth = 2; x.strokeStyle = '#fff'; x.strokeRect(cx + 3, cy + 3, cs - 6, cs - 6); }
   }
+  if (CF.chart) chPaintMarks(x, CF.chart, { x0: gl, y0: gt, cs, iL, jT, cols, rows });
   // numbers: rounds down the side, stitches (counted in the direction you knit) along the top
   x.fillStyle = '#52584c'; x.font = `500 ${Math.min(13, cs * .7)}px Instrument Sans, system-ui, sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'right';
   for (let jj = 0; jj < rows; jj++) { const rr = c.h - (jT + jj), hr = chk ? c.h - jc : r; x.font = `${rr === hr ? '700' : '500'} ${Math.min(13, cs * .7)}px Instrument Sans, system-ui, sans-serif`; x.fillStyle = rr === hr ? '#ed6c34' : '#52584c'; x.fillText(rr, gl - 5, gt + (jj + .5) * cs); }
