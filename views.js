@@ -238,5 +238,5 @@ function bindoffCard(p, st) {
   return `<div class="eyebrow">Bind-off rounds</div><div class="card"><div class="kinds">${k.map(x => { const v = st.special[x]; return `<div class="kind"><div><b>${BKINDS[x]}s</b><span class="label">${plural(v.rows, 'round')} · ${fmtDur(v.sec)}</span></div><b>${v.rows ? fmtDur(v.sec / v.rows) + '/round' : '–'}</b></div>`; }).join('')}</div>
     <div class="label" style="margin-top:10px">Kept out of your row counts and averages.</div></div>`;
 }
-// "Next row is…" under the timer: applies to the next Row done, then goes back to a regular row
-const rowKindHTML = a => `<div class="rowkind"><span class="label">Next row is</span><div class="seg">${[['', 'Regular'], ['bs', 'Bind-off setup'], ['bo', 'Bind-off']].map(([v, l]) => `<button class="${(a.nk || '') === v ? 'on' : ''}" data-act="rowkind" data-k="${v}">${l}</button>`).join('')}</div></div>`;
+// "The row you're on is…" under the timer: applied when you tap Row done (the tap finishes that row), then it goes back to Regular
+const rowKindHTML = a => `<div class="rowkind"><span class="label">The row you're on is</span><div class="seg">${[['', 'Regular'], ['bs', 'Bind-off setup'], ['bo', 'Bind-off']].map(([v, l]) => `<button class="${(a.nk || '') === v ? 'on' : ''}" data-act="rowkind" data-k="${v}">${l}</button>`).join('')}</div></div>`;
