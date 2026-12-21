@@ -496,3 +496,5 @@ dialog .wp-sticky { background: #fff; }
 .rowkind .seg button { text-align: center; }
 .rowkind .seg button { padding: 6px 10px; font-size: 13px; flex: 1 1 auto; }
 #pj-knit .rowkind .seg button.on { background: #4b1434; }
+
+.appver { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 0 24px; opacity: .8; }

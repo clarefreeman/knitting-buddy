@@ -148,7 +148,8 @@ function homeView() {
     <div class="eyebrow" style="margin-top:22px">Your data</div><div class="card"><div class="label" style="margin-bottom:10px">Projects are stored in this browser only. Save a backup to move them to another device or keep a copy.</div>
     <div class="btns"><button class="btn" data-bk="export">Back up</button><label class="btn" style="cursor:pointer">Restore<input type="file" accept="application/json,.json" hidden data-bk-import></label></div>
     <div class="label" style="margin:14px 0 10px">Or move a single project: open it and tap Export this project, then add the file here on another device. This adds a new project and never replaces anything.</div>
-    <label class="btn" style="cursor:pointer;width:100%">Import a project<input type="file" accept="application/json,.json" hidden data-bk-import-project></label></div>`;
+    <label class="btn" style="cursor:pointer;width:100%">Import a project<input type="file" accept="application/json,.json" hidden data-bk-import-project></label></div>
+    <div class="appver">Knitting Buddy · version ${APP_VERSION}</div>`;
 }
 
 function projectView(p) {
