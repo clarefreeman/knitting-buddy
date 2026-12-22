@@ -11,6 +11,7 @@ function render() {
   else if (a === 'pattern' && p && (p.patterns || []).find(x => x.id === c)) { patternView(p, p.patterns.find(x => x.id === c)); }
   else if (a === 'info' && p) el.innerHTML = infoView(p);
   else if (a === 'notes' && p) el.innerHTML = notesView(p);
+  else if (a === 'stats' && b === 'share') statsShareView();
   else if (a === 'stats') el.innerHTML = statsView();
   else if (a === 'setup') wizView(b || 'new');
   else if (a === 'draft') el.innerHTML = draftView();

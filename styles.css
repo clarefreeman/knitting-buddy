@@ -506,3 +506,5 @@ dialog .wp-sticky { background: #fff; }
 .name-edit { display: inline-flex; vertical-align: middle; margin-left: 10px; padding: 6px; border-radius: 50%; color: var(--muted); }
 .name-edit:active { background: rgba(0,0,0,.06); }
 .tabs.wz button.savenow { color: var(--action); font-weight: 600; }
+.share-ic { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -4px -6px 0 0; border-radius: 50%; color: var(--ink); align-self: center; }
+.share-ic:active { background: rgba(0,0,0,.06); }

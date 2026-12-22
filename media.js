@@ -45,16 +45,18 @@ document.addEventListener('click', e => {
 // ---------- numbers ----------
 // arr: [{l, s}] log entries (with their section). Returns the titles ranked by time, and a few headline figures.
 function mediaStats(arr) {
-  const g = {}; let withSec = 0, tot = 0;
+  const g = {}, rateOf = paceRates(); let withSec = 0, tot = 0;
   arr.forEach(x => {
     tot += x.l.sec; const m = mediaById(x.l.media); if (!m) return;
-    const e = g[m.id] = g[m.id] || { m, sec: 0, rows: 0, sessions: 0, ts: 0, tr: 0 };
+    const e = g[m.id] = g[m.id] || { m, sec: 0, rows: 0, sessions: 0, ts: 0, tr: 0, tst: 0, ex: 0, tsx: 0 };
     e.sec += x.l.sec; e.rows += x.l.rows; e.sessions++; withSec += x.l.sec;
-    if (x.l.rows > 0 && x.l.sec > 0 && x.s.kind !== 'cast') { e.ts += x.l.sec; e.tr += x.l.rows; }
+    // pace is per stitch, since rows vary so much: only entries whose section has a stitch count are timed, and each is also compared with what that kind of knitting usually takes you
+    if (x.l.rows > 0 && x.l.sec > 0 && x.s.kind !== 'cast' && x.s.sts) { const st = x.l.rows * x.s.sts, r = rateOf(x.s); e.ts += x.l.sec; e.tst += st; e.tr += x.l.rows; if (r) { e.ex += st * r.rate; e.tsx += x.l.sec; } }
   });
-  const items = Object.values(g).map(e => ({ ...e, avg: e.tr ? e.ts / e.tr : 0 })).sort((a, b) => b.sec - a.sec);
+  const items = Object.values(g).map(e => ({ ...e, rate: e.tst ? e.ts / e.tst : 0, vs: e.ex ? e.tsx / e.ex : 0 })).sort((a, b) => b.sec - a.sec);
   const byType = {}; items.forEach(e => { byType[e.m.type || 'other'] = (byType[e.m.type || 'other'] || 0) + e.sec; });
-  const fast = items.filter(e => e.tr >= 20 && e.avg).sort((a, b) => a.avg - b.avg)[0] || null;
+  // fastest = furthest under your usual time for the same kind of knitting (so a title used for ribbing isn't judged against one used for stockinette)
+  const fast = items.filter(e => e.tst >= 1000 && e.vs).sort((a, b) => a.vs - b.vs)[0] || null;
   return { items, tot, withSec, byType, fast };
 }
 function mediaCardHTML(arr) {
@@ -63,9 +65,9 @@ function mediaCardHTML(arr) {
   const mx = ms.items[0].sec || 1, typ = Object.entries(ms.byType).sort((a, b) => b[1] - a[1]);
   return `<div class="eyebrow">What you watch and listen to</div><div class="card">
     <div class="trip"><div><b>${ms.items.length}</b><span>Titles</span></div><div><b>${ms.tot ? Math.round(ms.withSec / ms.tot * 100) : 0}<small>%</small></b><span>Of your time</span></div><div><b>${fmtDur(ms.withSec)}</b><span>Together</span></div></div>
-    <div class="kinds" style="margin-top:16px">${ms.items.slice(0, 6).map(e => `<button class="kind linkrow" data-act="media-edit" data-id="${e.m.id}"><div><b>${esc(e.m.name)}</b><span class="label">${mediaTypeName(e.m.type)} · ${e.sessions} session${e.sessions === 1 ? '' : 's'}${e.avg ? ' · ' + fmtDur(e.avg) + '/row' : ''}</span><div class="bar" style="margin-top:6px"><i style="width:${e.sec / mx * 100}%"></i></div></div><b>${fmtDur(e.sec)}</b></button>`).join('')}</div>
+    <div class="kinds" style="margin-top:16px">${ms.items.slice(0, 6).map(e => `<button class="kind linkrow" data-act="media-edit" data-id="${e.m.id}"><div><b>${esc(e.m.name)}</b><span class="label">${mediaTypeName(e.m.type)} · ${e.sessions} session${e.sessions === 1 ? '' : 's'}${e.rate ? ' · ' + e.rate.toFixed(2) + ' s/st' : ''}</span><div class="bar" style="margin-top:6px"><i style="width:${e.sec / mx * 100}%"></i></div></div><b>${fmtDur(e.sec)}</b></button>`).join('')}</div>
     ${typ.length > 1 ? `<div class="label" style="margin-top:12px">${typ.map(([t, s]) => `${mediaTypeName(t)} ${Math.round(s / ms.withSec * 100)}%`).join(' · ')}</div>` : ''}
-    ${ms.fast ? `<div class="label" style="margin-top:8px">Fastest knitting with <b>${esc(ms.fast.m.name)}</b>: ${fmtDur(ms.fast.avg)} a row.</div>` : ''}
+    ${ms.fast ? `<div class="label" style="margin-top:8px">Fastest knitting with <b>${esc(ms.fast.m.name)}</b>: ${ms.fast.rate.toFixed(2)} s/st${ms.fast.vs < 1 ? `, ${Math.round((1 - ms.fast.vs) * 100)}% quicker than your usual for that kind of knitting` : ''}.</div>` : ''}
     <div class="label" style="margin-top:8px">Tap a title to rename or tidy it.</div></div>`;
 }
 

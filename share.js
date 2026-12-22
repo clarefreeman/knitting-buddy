@@ -4,7 +4,7 @@ const C = { bg: '#f8f4ec', card: '#ffffff', line: '#e6dfd0', ink: '#222433', mut
 const SERIF = `'Instrument Serif', Georgia, serif`, SANS = `'Instrument Sans', -apple-system, system-ui, sans-serif`;
 const PALETTE = ['#7c94f8', '#367272', '#f5bb49', '#de76b9', '#ed6c34', '#4b1434'];
 
-function mk(bg = C.bg) { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, W, H); return [c, x]; }
+function mk(bg = C.bg, h = H) { const c = document.createElement('canvas'); c.width = W; c.height = h; const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, W, h); return [c, x]; }
 function rr(x, X, Y, w, h, r, fill, stroke) { x.beginPath(); x.roundRect(X, Y, w, h, r); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = 2; x.stroke(); } }
 function txt(x, s, X, Y, size, { font = SANS, weight = 500, color = C.ink, align = 'left', ls = 0, italic = false } = {}) {
   if (font === SERIF) weight = 400; // Instrument Serif: regular / italic only
@@ -27,7 +27,9 @@ function trip(x, items, Y) {
     txt(x, it[1], X, Y + 104, 30, { color: C.muted, weight: 400 });
   });
 }
-function footer(x) { txt(x, 'Knitting Buddy', W / 2, H - 92, 28, { color: C.muted, align: 'center', weight: 500 }); }
+// the line at the foot of every card: your handle if you've typed one on the share page, else the app name
+const shareFoot = () => (S.shareFoot || '').trim() || 'Knitting Buddy';
+function footer(x, base = H - 92) { txt(x, shareFoot(), W / 2, base, 28, { color: C.muted, align: 'center', weight: 500 }); }
 
 function strand(x, X, Y, w, h, color, thick = 9) {
   x.beginPath(); x.moveTo(X, Y + h * .7);
@@ -181,10 +183,21 @@ async function buildSlides(p) {
 
 async function shareView(p) {
   const el = $('#app');
-  el.innerHTML = `<a class="back" href="#/p/${p.id}">‹ ${esc(p.name)}</a><header class="hd"><h1>Unraveled</h1></header><div class="slides" id="slides"><div class="label">Spinning up your cards…</div></div>`;
+  el.innerHTML = `<a class="back" href="#/p/${p.id}">‹ ${esc(p.name)}</a><header class="hd"><h1>Unraveled</h1></header>${footField()}<div class="slides" id="slides"><div class="label">Spinning up your cards…</div></div>`;
   if (!p.logs.length) { $('#slides').innerHTML = '<div class="card empty"><h2>Nothing to unravel yet</h2><p>Log a few sessions first.</p></div>'; return; }
   const cards = await buildSlides(p); const box = $('#slides'); if (!box) return;
-  box.innerHTML = '';
+  box.innerHTML = ''; box._build = () => buildSlides(p);
+  box._base = cards; showSlides(box);
+}
+// Feed (1080 x 1350) is how the cards are drawn. Story (1080 x 1920) puts the same card in the middle on its own background colour, which leaves
+// Instagram's top and bottom story controls clear.
+const asStory = c => {
+  const o = document.createElement('canvas'); o.width = W; o.height = 1920; const x = o.getContext('2d'), p = c.getContext('2d').getImageData(4, 4, 1, 1).data;
+  x.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; x.fillRect(0, 0, W, 1920); x.drawImage(c, 0, (1920 - H) / 2); return o;
+};
+function showSlides(box) {
+  const story = S.shareFmt === 'story', cards = box._base.map(c => story ? (c._story || asStory(c)) : c);
+  box.innerHTML = `<div class="seg wz-seg">${[['feed', 'Feed · 4:5'], ['story', 'Story · 9:16']].map(([v, l]) => `<button class="${(story ? 'story' : 'feed') === v ? 'on' : ''}" data-fmt="${v}">${l}</button>`).join('')}</div>`;
   cards.forEach((c, i) => {
     const d = document.createElement('div'); d.className = 'slide'; d.appendChild(c);
     d.insertAdjacentHTML('beforeend', `<div class="btns"><button class="btn" data-dl="${i}">Download</button><button class="btn dark" data-share="${i}">Share</button></div>`);
@@ -192,9 +205,128 @@ async function shareView(p) {
   });
   box._cards = cards;
 }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fmt]'), box = $('#slides'); if (!b || !box || !box._base) return;
+  S.shareFmt = b.dataset.fmt; save(); const y = window.scrollY; showSlides(box); window.scrollTo(0, y);
+});
+const footField = () => `<label class="field" style="margin:0 0 14px"><span>Footer on the cards (your handle, say)</span><input id="share-foot" value="${esc(S.shareFoot || '')}" placeholder="Knitting Buddy" autocapitalize="off" autocomplete="off"></label>`;
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'share-foot') return;
+  S.shareFoot = e.target.value.trim(); save(); const box = $('#slides'); if (!box || !box._build) return;
+  box._base = await box._build(); const y = window.scrollY; showSlides(box); window.scrollTo(0, y);
+});
 async function exportCard(i, share) {
   const c = $('#slides')._cards[i]; const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-  const file = new File([blob], `unraveled-${i + 1}.png`, { type: 'image/png' });
+  const file = new File([blob], `${$('#slides').dataset.name || 'unraveled'}-${S.shareFmt === 'story' ? 'story' : 'feed'}-${i + 1}.png`, { type: 'image/png' });
   if (share && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+}
+
+// ---------- Stats share cards: the day, week or month shown on the Stats tab ----------
+// "This week unraveled": drawn at feed size (1080 x 1350) or story size (1080 x 1920), where the card fills the screen and adds "where the hours went"
+function drawUnraveled(o) {
+  const h = o.story ? 1920 : H, T = o.story ? 140 : 88, [c, x] = mk(o.story ? '#ff6117' : '#4b1434', h), I = '#d9cfc2';
+  rr(x, 48, 48, W - 96, h - 96, 44, C.card, o.story ? '#f7c9db' : '#ed6c34');
+  let size = 120, w1 = 0;
+  for (; ; size -= 4) { x.font = `400 ${size}px ${SERIF}`; x.letterSpacing = '-3px'; w1 = x.measureText(o.title + ' ').width; x.font = `italic 400 ${size}px ${SERIF}`; if (w1 + x.measureText('unraveled').width <= W - 200 || size <= 44) break; }
+  txt(x, o.title + ' ', 100, T + 102, size, { font: SERIF, ls: -3 }); txt(x, 'unraveled', 100 + w1, T + 102, size, { font: SERIF, italic: true, color: C.blue, ls: -3 });
+  txt(x, o.range, 100, T + 216, 46, { font: SERIF, italic: true, color: C.muted });
+  txt(x, fmtDur(o.sum.sec), 100, T + 432, 230, { font: SERIF, ls: -6 });
+  trip(x, [[fmtNum(o.sum.rows), 'Rows'], [o.sum.sts ? fmtNum(o.sum.sts) : '–', 'Stitches'], [o.rate, 'Avg stitch rate']], T + 495);
+  const dash = Y => { x.save(); x.setLineDash([12, 12]); x.strokeStyle = I; x.lineWidth = 2; x.beginPath(); x.moveTo(100, Y); x.lineTo(W - 100, Y); x.stroke(); x.restore(); };
+  const strand2 = (Y, items) => { const n = items.length, avail = 880 - 4 * (n - 1), tot = items.reduce((a, e) => a + e.sec, 0) || 1, ws = items.map(e => Math.max(34, e.sec / tot * avail)), k = avail / ws.reduce((a, b) => a + b, 0); let X = 100; items.forEach((e, i) => { rr(x, X, Y, ws[i] * k, 34, 17, e.col); X += ws[i] * k + 4; }); };
+  const fit = (s, px, wmax, font) => { x.font = `${font} ${px}px ${SERIF}`; x.letterSpacing = '0px'; while (x.measureText(s).width > wmax && s.length > 3) s = s.slice(0, -2); return s; };
+  const footBase = h - (o.story ? 107 : 92), listLimit = footBase - 44;
+  let Y = T + 648;
+  if (o.media.length) {
+    dash(Y); txt(x, 'Accompanied by...', 100, Y + 75, 46, { font: SERIF, italic: true, color: C.muted }); strand2(Y + 111, o.media);
+    o.media.forEach((e, i) => { const top = Y + 174 + i * 80; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 26, 14, 0, 7); x.fill(); const nm = e.name.length > 38 ? fit(e.name, 52, 800, '400') + '…' : e.name; txt(x, nm, 148, top + 44, 52, { font: SERIF, ls: 0 }); });
+    Y = Y + 174 + (o.media.length - 1) * 80 + 52 + 36;
+  }
+  if (o.story && o.projects.length) {
+    dash(Y); txt(x, 'Where the hours went', 100, Y + 75, 46, { font: SERIF, italic: true, color: C.muted });
+    const first = Y + 174, fitN = Math.max(1, Math.floor((listLimit - first + 29) / 121));
+    let list = o.projects; if (list.length > fitN) list = [...list.slice(0, fitN - 1), { name: 'Other', sec: list.slice(fitN - 1).reduce((a, e) => a + e.sec, 0), rows: list.slice(fitN - 1).reduce((a, e) => a + e.rows, 0), col: '#f5bb49' }];
+    const tot = list.reduce((a, e) => a + e.sec, 0) || 1; strand2(Y + 111, list);
+    list.forEach((e, i) => { const top = first + i * 121; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 26, 14, 0, 7); x.fill();
+      txt(x, e.name.length > 22 ? fit(e.name, 52, 560, '400') + '…' : e.name, 148, top + 44, 52, { font: SERIF }); txt(x, fmtDur(e.sec), W - 100, top + 44, 44, { align: 'right', ls: -1 });
+      txt(x, plural(e.rows, 'row'), 148, top + 88, 28, { color: C.muted, weight: 400 }); txt(x, Math.round(e.sec / tot * 100) + '%', W - 100, top + 88, 28, { color: C.muted, weight: 400, align: 'right' }); });
+  }
+  footer(x, footBase); return [c, x];
+}
+async function buildStatsSlides() {
+  try { await Promise.all([document.fonts.load(`400 80px 'Instrument Serif'`), document.fonts.load(`italic 400 40px 'Instrument Serif'`), document.fonts.load(`500 30px "Instrument Sans"`)]); } catch (e) {}
+  const all = stAllLogs(), [from, to] = stRange(), inR = all.filter(x => x.l.start >= +from && x.l.start < +to), sum = stSum(inR), out = [], title = stTitle();
+  const sub = ST.mode === 'day' ? 'day' : ST.mode === 'week' ? 'week' : 'month';
+  const tag = ST.mode === 'week' ? 'Weekly stats' : ST.mode === 'month' ? 'Monthly stats' : 'Daily stats';
+  const range = ST.mode === 'day' ? fmtD(from, { weekday: 'long', month: 'long', day: 'numeric' }) : ST.mode === 'week' ? `${fmtD(from, { month: 'short', day: 'numeric' })} – ${fmtD(addDays(to, -1), { month: 'short', day: 'numeric' })}` : fmtD(from, { month: 'long', year: 'numeric' });
+
+  // 1 — "This week unraveled": time, rows, stitches, stitch rate, what kept you company, and (on the story) where the hours went
+  { const tm = inR.filter(q => !q.l.kind && q.l.rows > 0 && q.l.sec > 0 && q.s.sts && q.s.kind !== 'cast'), tst = tm.reduce((a, q) => a + q.l.rows * q.s.sts, 0), tsec = tm.reduce((a, q) => a + q.l.sec, 0);
+    const reg = inR.filter(q => !q.l.kind && q.l.src !== 'set');
+    // what was on: top titles by time, then "Nothing" and "Other"; at most four entries
+    const byM = {}; let none = 0; reg.forEach(q => { const m = typeof mediaById === 'function' ? mediaById(q.l.media) : null; if (m) { const e = byM[m.id] = byM[m.id] || { name: m.name, sec: 0 }; e.sec += q.l.sec; } else none += q.l.sec; });
+    const titles = Object.values(byM).sort((a, b) => b.sec - a.sec).filter(e => e.sec > 0), slots = 4 - (none > 0 && titles.length ? 1 : 0);
+    let media = titles.length > slots ? [...titles.slice(0, slots - 1), { name: 'Other', sec: titles.slice(slots - 1).reduce((a, e) => a + e.sec, 0), other: 1 }] : titles;
+    const MC = ['#ab9e36', '#de76b9', '#ed6c34', '#f5bb49'];
+    media = media.map((e, i) => ({ ...e, col: e.other ? '#f5bb49' : MC[i % 3] })); if (none > 0 && titles.length) media.push({ name: 'Nothing', sec: none, col: '#367272' });
+    const byP = {}; reg.forEach(q => { const e = byP[q.p.id] = byP[q.p.id] || { name: q.p.name.replace(/\s*\(sample\)/, ''), sec: 0, rows: 0 }; e.sec += q.l.sec; e.rows += q.l.rows; });
+    const projects = Object.values(byP).sort((a, b) => b.sec - a.sec), PC = ['#4b1434', '#7c94f8', '#367272', '#f5bb49'];
+    const d = { title: title === 'Today' || title === 'This week' || title === 'This month' ? title : range, range, sum, rate: tst ? (tsec / tst).toFixed(2) + 's' : '–', media, projects: projects.map((e, i) => ({ ...e, col: PC[i % 4] })) };
+    const [c] = drawUnraveled({ ...d, story: false }); c._story = drawUnraveled({ ...d, story: true })[0]; out.push(c); }
+
+  // 2 — when you knit
+  { const [c, x] = mk('#f5bb49'); frame(x, 'When you knit', null);
+    let vals, labels, valFmt = true;
+    if (ST.mode === 'week') { vals = Array.from({ length: 7 }, (_, i) => all.filter(q => dayKey(q.l.start) === dayKey(addDays(from, i))).reduce((a, q) => a + q.l.sec, 0)); labels = 'MTWTFSS'.split(''); }
+    else if (ST.mode === 'month') { const n = Math.round((to - from) / 864e5); vals = Array.from({ length: n }, (_, i) => all.filter(q => dayKey(q.l.start) === dayKey(addDays(from, i))).reduce((a, q) => a + q.l.sec, 0)); labels = vals.map((_, i) => (i === 0 || (i + 1) % 7 === 0) ? String(i + 1) : ''); }
+    else { vals = stTimeOfDay(inR); labels = ST_PARTS.map(p => p[0]); }
+    const DAYCOL = ['#de76b9', '#4b1434', '#367272', '#ab9e36', '#ed6c34', '#f5bb49', '#f7c9db'], mx = Math.max(1, ...vals), X0 = 100, Y0 = 280, w = W - 200, h = 400, gap = vals.length > 10 ? 6 : 22, bw = (w - gap * (vals.length - 1)) / vals.length;
+    vals.forEach((v, i) => { const bh = v ? Math.max(14, v / mx * h) : 6, bx = X0 + i * (bw + gap); rr(x, bx, Y0 + h - bh, bw, bh, Math.min(14, bw / 2), DAYCOL[i % 7]);
+      if (labels[i]) txt(x, labels[i], bx + bw / 2, Y0 + h + 46, vals.length > 10 ? 28 : 34, { align: 'center', color: C.ink, weight: 500 }); });
+    const sk = stStreaks(all), tod = stTimeOfDay(inR), todMax = Math.max(...tod), top = todMax ? tod.indexOf(todMax) : -1;
+    const dayTot = {}; inR.forEach(q => { const k = dayKey(q.l.start); dayTot[k] = (dayTot[k] || 0) + q.l.sec; });
+    const bk = Object.keys(dayTot).sort((a, b) => dayTot[b] - dayTot[a])[0];
+    const rows = [['Favourite time', top >= 0 ? ST_PARTS[top][0] : '–'], ['Longest streak', plural(sk.best, 'day')], ST.mode !== 'day' ? ['Busiest day', bk ? (() => { const [y, m, d] = bk.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + fmtDur(dayTot[bk]); })() : '–'] : ['Sessions', String(sum.sessions)]];
+    rows.forEach((r, i) => { const Y = 820 + i * 120; x.fillStyle = 'rgba(34,36,51,.18)'; x.fillRect(100, Y - 40, W - 200, 2); txt(x, r[0], 100, Y + 30, 34, { color: C.ink, weight: 400 }); txt(x, r[1], W - 100, Y + 30, 46, { font: SERIF, align: 'right' }); });
+    footer(x); out.push(c); }
+
+  // 3 — what you worked on
+  { const by = {}; inR.forEach(q => { const e = by[q.p.id] = by[q.p.id] || { p: q.p, sec: 0, rows: 0 }; e.sec += q.l.sec; e.rows += q.l.kind ? 0 : q.l.rows; });
+    const list = Object.values(by).sort((a, b) => b.sec - a.sec).slice(0, 5), tot = list.reduce((a, r) => a + r.sec, 0) || 1;
+    if (list.length) {
+      const [c, x] = mk('#f7c9db'); frame(x, list.length === 1 ? 'What you worked on' : 'Where the hours went', null);
+      let X = 100; const bw = W - 200;
+      list.forEach((r, i) => { const w = Math.max(6, r.sec / tot * bw); rr(x, X, 270, w - 4, 34, 17, PALETTE[i % PALETTE.length]); X += w; });
+      list.forEach((r, i) => {
+        const Y = 400 + i * 138, nm = r.p.name.replace(/\s*\(sample\)/, ''); x.fillStyle = PALETTE[i % PALETTE.length]; x.beginPath(); x.arc(116, Y + 22, 14, 0, 7); x.fill();
+        txt(x, nm.length > 22 ? nm.slice(0, 21) + '…' : nm, 150, Y + 36, 52, { font: SERIF, ls: -1 });
+        txt(x, fmtDur(r.sec), W - 100, Y + 36, 44, { align: 'right', ls: -1 });
+        txt(x, `${plural(r.rows, 'row')}`, 150, Y + 80, 28, { color: C.muted, weight: 400 });
+        txt(x, Math.round(r.sec / tot * 100) + '%', W - 100, Y + 80, 28, { color: C.muted, weight: 400, align: 'right' });
+      });
+      footer(x); out.push(c);
+    } }
+
+  // 4 — pace by stitch type (only when sections have a stitch type)
+  { const ks = kindSummary(inR.filter(q => !q.l.kind && q.l.src !== 'set')), rows = ks.rows.filter(g => g.k && g.k !== 'cast' && g.avg);
+    if (rows.length) {
+      const [c, x] = mk('#ab9e36'); frame(x, 'Pace by stitch', null);
+      const mx = Math.max(...rows.map(g => g.avg));
+      rows.slice(0, 5).forEach((g, i) => {
+        const Y = 290 + i * 150; txt(x, kindName(g.k), 100, Y + 40, 54, { font: SERIF, ls: -1 }); txt(x, fmtDur(g.avg) + '/row', W - 100, Y + 40, 44, { align: 'right', ls: -1 });
+        rr(x, 100, Y + 66, W - 200, 22, 11, 'rgba(34,36,51,.10)'); rr(x, 100, Y + 66, Math.max(24, (W - 200) * g.avg / mx), 22, 11, PALETTE[i % PALETTE.length]);
+        txt(x, `${fmtNum(g.rows)} rows${g.perSt ? ' · ' + g.perSt.toFixed(2) + ' s/st' : ''}`, 100, Y + 124, 28, { color: C.muted, weight: 400 });
+      });
+      footer(x); out.push(c);
+    } }
+  return out;
+}
+async function statsShareView() {
+  const el = $('#app');
+  el.innerHTML = `<a class="back" href="#/stats">‹ Stats</a><header class="hd"><h1>Share ${esc(stTitle().toLowerCase())}</h1></header>${footField()}<div class="slides" id="slides"><div class="label">Spinning up your cards…</div></div>`;
+  const [from, to] = stRange(); if (!stAllLogs().some(x => x.l.start >= +from && x.l.start < +to)) { $('#slides').innerHTML = '<div class="card empty"><h2>Nothing logged here yet</h2><p>Pick a day, week or month with some knitting in it.</p></div>'; return; }
+  const cards = await buildStatsSlides(); const box = $('#slides'); if (!box) return;
+  box.innerHTML = ''; box.dataset.name = 'knitting-stats'; box._build = buildStatsSlides;
+  box._base = cards; showSlides(box);
 }
