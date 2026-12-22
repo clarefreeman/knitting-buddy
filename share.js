@@ -273,22 +273,23 @@ function drawMonth(o) {
   const ruleY = B + 349; x.save(); x.setLineDash([12, 12]); x.strokeStyle = '#d9cfc2'; x.lineWidth = 2; x.beginPath(); x.moveTo(100, ruleY); x.lineTo(W - 100, ruleY); x.stroke(); x.restore();
   // calendar
   const lead = (o.m0.getDay() + 6) % 7, n = o.days.length, rows = Math.ceil((lead + n) / 7), colW = 880 / 7;
-  const pitch = story ? (rows > 5 ? 96 : 115) : (rows > 5 ? 58 : 72), cell = story ? pitch - (rows > 5 ? 10 : 15) : pitch - 10, hd = ruleY + (story ? 61 : 55), r0 = ruleY + (story ? 148 : 100), mx = Math.max(1, ...o.days);
-  'MTWTFSS'.split('').forEach((ch, i) => txt(x, ch, 100 + colW * i + colW / 2, hd, story ? 26 : 22, { font: SERIF, italic: true, color: AUB, align: 'center' }));
+  const pitch = story ? (rows > 5 ? 96 : 115.7) : (rows > 5 ? 58 : 72), cell = story ? (rows > 5 ? 86 : 101) : pitch - 10, hd = ruleY + (story ? 61 : 55), r0 = ruleY + (story ? 145.5 : 100), mx = Math.max(1, ...o.days);
+  'MTWTFSS'.split('').forEach((ch, i) => txt(x, ch, 100 + colW * i + colW / 2, hd + (story ? 6 : 2), story ? 30 : 24, { weight: 500, color: '#367272', align: 'center' }));
   for (let i = 0; i < n; i++) {
-    const idx = lead + i, cx = 100 + colW * (idx % 7) + colW / 2, cy = r0 + Math.floor(idx / 7) * pitch, sec = o.days[i], a = sec ? .25 + .75 * sec / mx : 0;
-    if (sec) rr(x, cx - cell / 2, cy - cell / 2, cell, cell, story ? 24 : 18, `rgba(222,118,185,${a.toFixed(2)})`);
-    txt(x, String(i + 1), cx, cy + (story ? 13 : 9), story ? 38 : 28, { color: sec && a < .55 ? 'rgba(75,20,52,.6)' : AUB, align: 'center' });
+    const idx = lead + i, cx = 100 + colW * (idx % 7) + colW / 2, cy = r0 + Math.floor(idx / 7) * pitch, sec = o.days[i], a = sec ? .5 + .5 * sec / mx : 0;
+    if (sec) rr(x, cx - cell / 2, cy - cell / 2, cell, cell, story ? 25 : 18, `rgba(222,118,185,${a.toFixed(2)})`);
+    txt(x, String(i + 1), cx, cy + (story ? 13 : 9), story ? 35 : 28, { color: sec ? `rgba(75,20,52,${a.toFixed(2)})` : AUB, align: 'center' });
   }
   const bottom = r0 + (rows - 1) * pitch + cell / 2;
   if (story && o.best) {
-    const Y = bottom + 49; rr(x, 99, Y, 882, 216, 20, '#f7c9db'); x.save(); x.strokeStyle = '#8d4829'; x.lineWidth = 2; x.beginPath(); x.roundRect(99, Y, 882, 216, 20); x.stroke(); x.restore();
-    txt(x, 'Best day of knitting', 141, Y + 69, 35, { font: SERIF, italic: true, color: 'rgba(75,20,52,.7)' });
+    const R2 = bottom + 15, Y = R2 + 42, SUBC = 'rgba(75,20,52,.7)'; x.save(); x.setLineDash([12, 12]); x.strokeStyle = '#d9cfc2'; x.lineWidth = 2; x.beginPath(); x.moveTo(100, R2); x.lineTo(W - 100, R2); x.stroke(); x.restore();
+    rr(x, 99, Y, 882, 212, 20, '#f7c9db');
+    txt(x, 'Best day of knitting', 139, Y + 62, 28, { color: SUBC, weight: 400 });
     const nm = fmtD(o.best.d, { weekday: 'long', month: 'long', day: 'numeric' }).replace(/(\d+)$/, v => v + ordinalSuffix(+v));
-    txt(x, nm, 141, Y + 130, 52, { font: SERIF, color: AUB }); txt(x, fmtDur(o.best.sec), 939, Y + 130, 44, { align: 'right', ls: -1, color: AUB });
-    txt(x, `${plural(o.best.rows, 'row')} • ${fmtNum(o.best.sts)} stitches`, 141, Y + 172, 28, { color: 'rgba(75,20,52,.7)', weight: 400 }); txt(x, plural(o.best.projects, 'project'), 939, Y + 172, 28, { color: 'rgba(75,20,52,.7)', weight: 400, align: 'right' });
+    txt(x, nm, 139, Y + 124, 52, { font: SERIF, color: AUB }); txt(x, fmtDur(o.best.sec), 941, Y + 124, 44, { align: 'right', ls: -1, color: AUB });
+    txt(x, `${plural(o.best.rows, 'row')} • ${fmtNum(o.best.sts)} stitches`, 139, Y + 166, 28, { color: SUBC, weight: 400 }); txt(x, 'across ' + plural(o.best.projects, 'project'), 941, Y + 166, 28, { color: SUBC, weight: 400, align: 'right' });
   }
-  footer(x, h - (story ? 86 : 92)); return [c, x];
+  footer(x, h - (story ? 86 : 92), 'rgba(75,20,52,.7)'); return [c, x];
 }
 const ordinalSuffix = n => (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10];
 function drawUnraveled(o) {
