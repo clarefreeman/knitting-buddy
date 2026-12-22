@@ -292,35 +292,35 @@ function drawMonth(o) {
 }
 const ordinalSuffix = n => (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10];
 function drawUnraveled(o) {
-  const h = o.story ? 1920 : H, T = o.story ? 140 : 88, [c, x] = mk(o.story ? '#ff6117' : '#4b1434', h), I = '#d9cfc2';
+  const h = o.story ? 1920 : H, T = o.story ? 140 : 88, [c, x] = mk(o.story ? '#ff6117' : '#4b1434', h), I = '#d9cfc2', INK = '#4b1434', SUB = o.story ? 'rgba(75,20,52,.7)' : INK;
   rr(x, 48, 48, W - 96, h - 96, 44, C.card, o.story ? '#f7c9db' : '#ed6c34');
   let size = o.older ? 60 : 120, w1 = 0;
   const TB = o.older ? 150 : T + 102, B = o.older ? 401 : T + 432;
   for (; ; size -= 4) { x.font = `400 ${size}px ${SERIF}`; x.letterSpacing = '-3px'; w1 = x.measureText(o.title + ' ').width; x.font = `italic 400 ${size}px ${SERIF}`; if (w1 + x.measureText('unraveled').width <= W - 200 || size <= 44) break; }
-  txt(x, o.title + ' ', 100, TB, size, { font: SERIF, ls: -3 }); txt(x, 'unraveled', 100 + w1, TB, size, { font: SERIF, italic: true, color: C.blue, ls: -3 });
-  if (!o.older) txt(x, o.range, 100, T + 216, 46, { font: SERIF, italic: true, color: C.muted });
-  txt(x, fmtDur(o.sum.sec), 100, B, 230, { font: SERIF, ls: -6 });
-  trip(x, [[fmtNum(o.sum.rows), 'Rows'], [o.sum.sts ? fmtNum(o.sum.sts) : '–', 'Stitches'], [o.rate, 'Avg stitch rate']], B + 63);
+  txt(x, o.title + ' ', 100, TB, size, { font: SERIF, ls: -3, color: INK }); txt(x, 'unraveled', 100 + w1, TB, size, { font: SERIF, italic: true, color: C.blue, ls: -3 });
+  if (!o.older) txt(x, o.range, 100, T + 216, 46, { font: SERIF, italic: true, color: SUB });
+  txt(x, fmtDur(o.sum.sec), 100, B, 230, { font: SERIF, ls: -6, color: INK });
+  trip(x, [[fmtNum(o.sum.rows), 'Rows'], [o.sum.sts ? fmtNum(o.sum.sts) : '–', 'Stitches'], [o.rate, 'Avg stitch rate']], B + 63, INK, SUB);
   const dash = Y => { x.save(); x.setLineDash([12, 12]); x.strokeStyle = I; x.lineWidth = 2; x.beginPath(); x.moveTo(100, Y); x.lineTo(W - 100, Y); x.stroke(); x.restore(); };
   const strand2 = (Y, items) => { const n = items.length, avail = 880 - 4 * (n - 1), tot = items.reduce((a, e) => a + e.sec, 0) || 1, ws = items.map(e => Math.max(34, e.sec / tot * avail)), k = avail / ws.reduce((a, b) => a + b, 0); let X = 100; items.forEach((e, i) => { rr(x, X, Y, ws[i] * k, 34, 17, e.col); X += ws[i] * k + 4; }); };
   const fit = (s, px, wmax, font) => { x.font = `${font} ${px}px ${SERIF}`; x.letterSpacing = '0px'; while (x.measureText(s).width > wmax && s.length > 3) s = s.slice(0, -2); return s; };
   const footBase = h - (o.story ? 86 : 92), listLimit = footBase - 8;
   let Y = B + 216;
   if (o.media.length) {
-    dash(Y); txt(x, 'Accompanied by...', 100, Y + 75, 46, { font: SERIF, italic: true, color: C.muted }); strand2(Y + 111, o.media);
-    o.media.forEach((e, i) => { const top = Y + 174 + i * 80; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 26, 14, 0, 7); x.fill(); const nm = e.name.length > 38 ? fit(e.name, 52, 800, '400') + '…' : e.name; txt(x, nm, 148, top + 44, 52, { font: SERIF, ls: 0 }); });
+    dash(Y); txt(x, 'Accompanied by...', 100, Y + 75, 46, { font: SERIF, italic: true, color: SUB }); strand2(Y + 111, o.media);
+    o.media.forEach((e, i) => { const top = Y + 174 + i * 80; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 26, 14, 0, 7); x.fill(); const nm = e.name.length > 38 ? fit(e.name, 52, 800, '400') + '…' : e.name; txt(x, nm, 148, top + 44, 52, { font: SERIF, ls: 0, color: INK }); });
     Y = Y + 174 + (o.media.length - 1) * 80 + 52 + 36;
   }
   if (o.story && o.projects.length) {
-    dash(Y); txt(x, 'Where the hours went', 100, Y + 75, 46, { font: SERIF, italic: true, color: C.muted });
+    dash(Y); txt(x, 'Where the hours went', 100, Y + 75, 46, { font: SERIF, italic: true, color: SUB });
     const first = Y + 174, fitN = Math.max(1, Math.floor((listLimit - first + 29) / 121));
     let list = o.projects; if (list.length > fitN) list = [...list.slice(0, fitN - 1), { name: 'Other', sec: list.slice(fitN - 1).reduce((a, e) => a + e.sec, 0), rows: list.slice(fitN - 1).reduce((a, e) => a + e.rows, 0), col: '#f5bb49' }];
     const tot = list.reduce((a, e) => a + e.sec, 0) || 1; strand2(Y + 111, list);
     list.forEach((e, i) => { const top = first + i * 121; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 26, 14, 0, 7); x.fill();
-      txt(x, e.name.length > 22 ? fit(e.name, 52, 560, '400') + '…' : e.name, 148, top + 44, 52, { font: SERIF }); txt(x, fmtDur(e.sec), W - 100, top + 44, 44, { align: 'right', ls: -1 });
-      txt(x, plural(e.rows, 'row'), 148, top + 88, 28, { color: C.muted, weight: 400 }); txt(x, Math.round(e.sec / tot * 100) + '%', W - 100, top + 88, 28, { color: C.muted, weight: 400, align: 'right' }); });
+      txt(x, e.name.length > 22 ? fit(e.name, 52, 560, '400') + '…' : e.name, 148, top + 44, 52, { font: SERIF, color: INK }); txt(x, fmtDur(e.sec), W - 100, top + 44, 44, { align: 'right', ls: -1, color: INK });
+      txt(x, plural(e.rows, 'row'), 148, top + 88, 28, { color: SUB, weight: 400 }); txt(x, Math.round(e.sec / tot * 100) + '%', W - 100, top + 88, 28, { color: SUB, weight: 400, align: 'right' }); });
   }
-  footer(x, footBase, C.muted); return [c, x];
+  footer(x, footBase, SUB); return [c, x];
 }
 async function buildStatsSlides() {
   try { await Promise.all([document.fonts.load(`400 80px 'Instrument Serif'`), document.fonts.load(`italic 400 40px 'Instrument Serif'`), document.fonts.load(`500 30px "Instrument Sans"`)]); } catch (e) {}
@@ -336,8 +336,8 @@ async function buildStatsSlides() {
     const byM = {}; let none = 0; reg.forEach(q => { const m = typeof mediaById === 'function' ? mediaById(q.l.media) : null; if (m) { const e = byM[m.id] = byM[m.id] || { name: m.name, sec: 0 }; e.sec += q.l.sec; } else none += q.l.sec; });
     const titles = Object.values(byM).sort((a, b) => b.sec - a.sec).filter(e => e.sec > 0), slots = 4 - (none > 0 && titles.length ? 1 : 0);
     let media = titles.length > slots ? [...titles.slice(0, slots - 1), { name: 'Other', sec: titles.slice(slots - 1).reduce((a, e) => a + e.sec, 0), other: 1 }] : titles;
-    const MC = ['#ab9e36', '#de76b9', '#ed6c34', '#f5bb49'];
-    media = media.map((e, i) => ({ ...e, col: e.other ? '#f5bb49' : MC[i % 3] })); if (none > 0 && titles.length) media.push({ name: 'Nothing', sec: none, col: '#367272' });
+    const MC = ['#ab9e36', '#de76b9', '#367272'];
+    media = media.map((e, i) => ({ ...e, col: e.other ? '#f5bb49' : MC[i % 3] })); if (none > 0 && titles.length) media.push({ name: 'Nothing', sec: none, col: '#ed6c34' });
     const byP = {}; reg.forEach(q => { const e = byP[q.p.id] = byP[q.p.id] || { name: q.p.name.replace(/\s*\(sample\)/, ''), sec: 0, rows: 0 }; e.sec += q.l.sec; e.rows += q.l.rows; });
     const projects = Object.values(byP).sort((a, b) => b.sec - a.sec), PC = ['#4b1434', '#7c94f8', '#367272', '#f5bb49'];
     const lastMon = addDays(mondayOf(Date.now()), -7), wkTitle = ST.mode === 'week' ? (+from === +mondayOf(Date.now()) ? 'This week' : +from === +lastMon ? 'Last week' : '') : '';
