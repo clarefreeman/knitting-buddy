@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 142; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 143; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -196,7 +196,26 @@ function prevTotals(pp) {
   pp.logs.forEach(l => { const x = t[l.sid]; if (!x || l.kind) return; x.sec += l.sec; x.rows += l.rows; if (l.rows > 0 && l.sec > 0) { x.ts += l.sec; x.tr += l.rows; } });
   return t;
 }
+// Seconds per stitch from everything you've logged in every project, split by stitch type and flat / in the round.
+// A row's time is its stitches x this rate, so a 15-stitch band and a 220-stitch body are never treated alike.
+// Looks for the most specific group with enough stitches behind it, then widens: type + flat/round, type, flat/round, everything.
+function paceRates() {
+  const g = {}, add = (k, sec, st) => { const x = g[k] = g[k] || { sec: 0, st: 0 }; x.sec += sec; x.st += st; };
+  S.projects.forEach(q => q.logs.forEach(l => {
+    if (l.kind || !(l.rows > 0 && l.sec > 0)) return;
+    const s = q.sections.find(x => x.id === l.sid); if (!s || !s.sts || s.kind === 'cast') return;
+    const st = l.rows * s.sts; add((s.kind || '') + '|' + (s.work || ''), l.sec, st); add((s.kind || '') + '|', l.sec, st); add('|' + (s.work || ''), l.sec, st); add('|', l.sec, st);
+  }));
+  const MIN = 500, wl = { flat: 'flat', round: 'in the round' };
+  return s => {
+    if (!s || !s.sts || s.kind === 'cast') return null;
+    const tries = [[(s.kind || '') + '|' + (s.work || ''), [s.kind && kindName(s.kind).toLowerCase(), s.work && wl[s.work]].filter(Boolean).join(', ')], [(s.kind || '') + '|', s.kind && kindName(s.kind).toLowerCase()], ['|' + (s.work || ''), s.work && wl[s.work]], ['|', 'overall']];
+    for (const [k, name] of tries) if (name && g[k] && g[k].st >= MIN) return { rate: g[k].sec / g[k].st, basis: name };
+    return null;
+  };
+}
 function stats(p) {
+  const rateOf = paceRates();
   const prevP = p.prev ? getProject(p.prev) : null, prevT = prevTotals(prevP); let prevUsed = false;
   const sec = {}, rows = {}, timedSec = {}, timedRows = {};
   p.sections.forEach(s => { sec[s.id] = 0; rows[s.id] = 0; timedSec[s.id] = 0; timedRows[s.id] = 0; });
@@ -212,20 +231,27 @@ function stats(p) {
   p.sections.forEach(s => { if (s.sts && timedRows[s.id] && s.kind !== 'cast') { ps += timedSec[s.id]; pst += timedRows[s.id] * s.sts; } });
   const secPerStitch = pst ? ps / pst : 0;
   const avg = tR ? tS / tR : 0;
-  let remaining = 0, targetRows = 0, doneCapped = 0, missing = false, manual = 0; const skipped = [];
+  let remaining = 0, targetRows = 0, doneCapped = 0, workTotal = 0, workDone = 0, missing = false, manual = 0; const skipped = [];
   const per = p.sections.map(s => {
     const avgS = timedRows[s.id] ? timedSec[s.id] / timedRows[s.id] : 0;
     const fin = !!s.finished, left = fin ? 0 : Math.max(0, s.target - rows[s.id]);
     const pv = prevT[s.prevId], avgPrev = pv && pv.tr ? pv.ts / pv.tr : 0;
     // lean on the previous knit until this one has a few timed rows of its own
-    let rowSec = (timedRows[s.id] >= 8 && avgS) || avgPrev || avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
+    const mdl = rateOf(s); let rowSec, basis;
+    if (timedRows[s.id] >= 8 && avgS) { rowSec = avgS; basis = 'your pace on this section'; }
+    else if (avgPrev) { rowSec = avgPrev; basis = 'the previous knit'; }
+    else if (timedRows[s.id] >= 3 && avgS) { rowSec = avgS; basis = 'your pace so far on this section'; }
+    else if (mdl) { rowSec = s.sts * mdl.rate; basis = `${s.sts} sts × your ${mdl.basis} rate`; }
+    else if (avgS) { rowSec = avgS; basis = 'your pace on this section'; }
+    else if (s.sts && secPerStitch) { rowSec = s.sts * secPerStitch; basis = 'this project\'s stitch rate'; }
+    else { rowSec = avg; basis = avg ? 'the project\'s average row' : ''; }
     if (avgPrev && !(timedRows[s.id] >= 8 && avgS) && s.target && left) prevUsed = true;
     const ce = castEstimates(p, s, rows[s.id]), est = left * rowSec + (s.target ? ce.bo + ce.co : 0);
-    if (s.target) { targetRows += s.target; doneCapped += fin ? s.target : Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
+    if (s.target) { targetRows += s.target; doneCapped += fin ? s.target : Math.min(rows[s.id], s.target); remaining += est; const wt = rowSec || (s.sts ? s.sts * (secPerStitch || 1) : avg || 1); workTotal += s.target * wt; workDone += (fin ? s.target : Math.min(rows[s.id], s.target)) * wt; if (left && !rowSec) missing = true; }
     if (!s.target) { if (s.estH > 0) { manual++; remaining += fin ? 0 : Math.max(0, s.estH * 3600 - sec[s.id]); } else if (prevT[s.prevId] && prevT[s.prevId].sec > 0 && s.kind !== 'cast') { manual++; remaining += fin ? 0 : Math.max(0, prevT[s.prevId].sec - sec[s.id]); if (!fin) prevUsed = true; } else if (s.kind !== 'cast' && !fin) skipped.push(s.name); }
-    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, boEst: s.target ? ce.bo : 0, coEst: s.target ? ce.co : 0, boNote: ce.boNote, coNote: ce.coNote, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
+    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, basis, boEst: s.target ? ce.bo : 0, coEst: s.target ? ce.co : 0, boNote: ce.boNote, coNote: ce.coNote, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
   });
-  return { special, byType, byCast, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
+  return { special, byType, byCast, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, wpct: workTotal ? workDone / workTotal : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
 }
 function allTimePace() {
   let s = 0, st = 0;

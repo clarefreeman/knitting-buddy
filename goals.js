@@ -34,6 +34,18 @@ function gAvgPerDay(p) {
   p.logs.forEach(l => { if (l.start >= from && l.src !== 'set' && !l.kind && l.rows > 0) { rows += l.rows; days.add(dayKey(l.start)); } });
   return days.size ? rows / days.size : 0;
 }
+// time per day on the days you actually knit this project, over the last 28 days
+function gAvgSecPerDay(p) {
+  const from = Date.now() - 28 * 864e5, days = new Set(); let sec = 0;
+  p.logs.forEach(l => { if (l.start >= from && l.src !== 'set' && l.sec > 0) { sec += l.sec; days.add(dayKey(l.start)); } });
+  return days.size ? sec / days.size : 0;
+}
+// the daily pace needed to get `sec` of knitting done over n knitting days, worked out from stitches and your rates (see stats()), with a note when it's a stretch
+function gNeed(sec, n, avgSec, when) {
+  const per = sec / n; let o = `${fmtDur(sec)} of knitting left over ${when(n)} is <b>${fmtDur(per)} a day</b>.`;
+  if (avgSec) o += ` You're averaging ${fmtDur(avgSec)} on the days you knit.`;
+  return { per, text: o, tight: avgSec && per > avgSec * 1.3 };
+}
 // knitting days from today to `to`, both included
 function gKnitDays(to, days) {
   let n = 0; const all = gAllDays(days);
@@ -57,16 +69,16 @@ function goalsCard(p, st) {
   if (fb && !over) {
     const left = gLeft(fb), rowsLeft = Math.round(st.targetRows * (1 - st.pct)), start = infoStart(p), days = gDays();
     let tag = '', mark = null;
-    const per = rowsLeft && left >= 0 ? rowsLeft / Math.max(1, gKnitDays(fb, days)) : 0, avg = gAvgPerDay(p);
+    const useT = st.remaining > 0 && !st.missing, nd = Math.max(1, gKnitDays(fb, days)), per = left >= 0 ? (useT ? st.remaining / nd : rowsLeft / nd) : 0, avg = useT ? gAvgSecPerDay(p) : gAvgPerDay(p);
     if (left < 0) tag = '<span class="pill pink">Past due</span>';
-    else if (start && fb > start) { mark = Math.min(1, Math.max(0, (iToday() - start) / (fb - start))); tag = st.targetRows ? (st.pct >= mark - .03 ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>') : ''; }
+    else if (start && fb > start) { mark = Math.min(1, Math.max(0, (iToday() - start) / (fb - start))); tag = st.targetRows ? ((st.wpct || st.pct) >= mark - .03 ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>') : ''; }
     else if (per && avg) tag = avg >= per ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>';
     const when = left < 0 ? `${plural(-left, 'day')} past the date` : left === 0 ? 'Due today' : `${plural(left, 'day')} left`;
     out.push(`<button class="gblock" data-act="goal-edit" data-pid="${p.id}" data-tab="finish"><div class="ghead"><b>Finish by ${gDue(p.finishBy)}</b>${tag}</div>
-      <div class="label">${when}${rowsLeft ? ` · ${fmtNum(rowsLeft)} rows to go` : ''}</div>
-      ${st.targetRows ? gBar(st.pct, '#1e4641', mark) : ''}
-      ${st.targetRows ? `<div class="gsplit"><span>${Math.round(st.pct * 100)}% done</span>${mark != null ? `<span class="gmark">pace line ${Math.round(mark * 100)}%</span>` : ''}</div>` : ''}
-      ${per ? `<div class="gnote">Needs about <b>${Math.ceil(per)} rows a ${gAllDays(days) ? 'day' : 'knitting day'}</b>.${avg ? ` You're averaging ${Math.round(avg)}.` : ''}</div>` : ''}${gPencil}</button>`);
+      <div class="label">${when}${rowsLeft ? ` · ${st.remaining > 0 && !st.missing ? '≈ ' + fmtDur(st.remaining) + ' of knitting to go' : fmtNum(rowsLeft) + ' rows to go'}` : ''}</div>
+      ${st.targetRows ? gBar(st.wpct || st.pct, '#1e4641', mark) : ''}
+      ${st.targetRows ? `<div class="gsplit"><span>${Math.round((st.wpct || st.pct) * 100)}% done</span>${mark != null ? `<span class="gmark">pace line ${Math.round(mark * 100)}%</span>` : ''}</div>` : ''}
+      ${per ? `<div class="gnote">Needs about <b>${useT ? fmtDur(per) : Math.ceil(per) + ' rows'} a ${gAllDays(days) ? 'day' : 'knitting day'}</b>.${avg ? ` You're averaging ${useT ? fmtDur(avg) : Math.round(avg)}.` : ''}</div>` : ''}${gPencil}</button>`);
   }
   // each week
   const g = S.goals;
@@ -80,9 +92,9 @@ function goalsCard(p, st) {
   const secs = p.sections.filter(s => s.due && !s.finished);
   secs.forEach(s => {
     const left = gLeft(iDate(s.due)), rows = rowsDone(p, s.id), rl = s.target ? Math.max(0, s.target - rows) : 0, days = gDays();
-    const per = rl && left >= 0 ? Math.ceil(rl / Math.max(1, gKnitDays(iDate(s.due), days))) : 0;
+    const xs = st.per.find(x => x.s.id === s.id), useT = xs && xs.est > 0, nd = Math.max(1, gKnitDays(iDate(s.due), days)), per = rl && left >= 0 ? (useT ? xs.est / nd : Math.ceil(rl / nd)) : 0;
     out.push(`<button class="gblock slim" data-act="goal-edit" data-pid="${p.id}" data-tab="section" data-sid="${s.id}"><div class="ghead"><span><b>${esc(s.name)}</b> <span class="label">· done by ${gDue(s.due)}</span></span><span class="label">${s.target ? Math.round(Math.min(1, rows / s.target) * 100) + '%' : ''}</span></div>
-      <div class="label">${left < 0 ? `${plural(-left, 'day')} past the date` : left === 0 ? 'Due today' : `${plural(left, 'day')} left`}${rl ? ` · ${fmtNum(rl)} rows to go` : ''}${per ? ` · about ${per} a day` : ''}</div>${gPencil}</button>`);
+      <div class="label">${left < 0 ? `${plural(-left, 'day')} past the date` : left === 0 ? 'Due today' : `${plural(left, 'day')} left`}${rl ? ` · ${fmtNum(rl)} rows to go` : ''}${per ? ` · about ${useT ? fmtDur(per) : per + ' rows'} a day` : ''}</div>${gPencil}</button>`);
   });
   return `<div class="eyebrow" id="pj-goals">Goals</div><div class="card goals">${out.join('') || '<div class="label" style="margin-bottom:10px">Set a date, a weekly target, or a deadline for a section. The app works out the daily pace for you.</div>'}
     <button class="btn sm" data-act="goal-edit" data-pid="${p.id}" data-tab="${out.length ? '' : 'finish'}">+ Add a goal</button></div>`;
@@ -118,12 +130,17 @@ function gLive() {
     if (avg && rows.per > avg * 1.3) o += `<div>Tight. You're averaging ${Math.round(avg)} on the days you knit. A date of <b>${iFmt(gDateFor(Math.ceil(rowsLeft / avg), days))}</b> would bring it to that.</div>`;
     return o;
   };
+  const tightT = (sec, n, avgSec, p) => {
+    const x = gNeed(sec, n, avgSec, kd); let o = x.text;
+    if (x.tight) o += `<div>Tight. A date of <b>${iFmt(gDateFor(Math.ceil(sec / avgSec), days))}</b> would match the time you usually put in.</div>`;
+    return o + `<div class="label" style="margin-top:6px">Worked out from stitches and your pace for each stitch type, not an average row.</div>`;
+  };
   if (GD.tab === 'finish') {
     const fb = iDate(GD.date); if (!fb) return 'Pick a date.';
     if (gLeft(fb) < 0) return 'That date has passed.';
     const st = stats(p), rowsLeft = Math.round(st.targetRows * (1 - st.pct)), n = gKnitDays(fb, days);
     if (!rowsLeft) return `${plural(gLeft(fb), 'day')} from now.`; if (!n) return 'None of your knitting days fall before that date.';
-    return tight({ kd: n, per: Math.ceil(rowsLeft / n) }, gAvgPerDay(p), rowsLeft, st);
+    return st.remaining > 0 && !st.missing ? tightT(st.remaining, n, gAvgSecPerDay(p), p) : tight({ kd: n, per: Math.ceil(rowsLeft / n) }, gAvgPerDay(p), rowsLeft, st);
   }
   if (GD.tab === 'week') {
     const h = parseFloat(GD.hours) || 0, r = parseInt(GD.rows) || 0, n = Math.max(1, gAllDays(days) ? 7 : days.length), past = gPastWeeks(), o = [];
@@ -135,7 +152,7 @@ function gLive() {
   const s = p.sections.find(x => x.id === GD.sid), d = iDate(GD.due); if (!s || !d) return 'Pick a date.';
   if (gLeft(d) < 0) return 'That date has passed.';
   const rl = s.target ? Math.max(0, s.target - rowsDone(p, s.id)) : 0, n = gKnitDays(d, days);
-  let o = !s.target ? 'This section has no row count yet, so there\'s no daily figure.' : !rl ? 'No rows left in this section.' : !n ? 'None of your knitting days fall before that date.' : tight({ kd: n, per: Math.ceil(rl / n) }, gAvgPerDay(p), rl, stats(p));
+  let o = !s.target ? 'This section has no row count yet, so there\'s no daily figure.' : !rl ? 'No rows left in this section.' : !n ? 'None of your knitting days fall before that date.' : (() => { const st = stats(p), xs = st.per.find(x => x.s.id === s.id); return xs && xs.est > 0 ? tightT(xs.est, n, gAvgSecPerDay(p), p) : tight({ kd: n, per: Math.ceil(rl / n) }, gAvgPerDay(p), rl, st); })();
   if (p.finishBy && GD.due > p.finishBy) o += `<div>That's after the project's finish-by date (${gDue(p.finishBy)}).</div>`;
   return o;
 }
