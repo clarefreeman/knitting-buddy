@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 152; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 153; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

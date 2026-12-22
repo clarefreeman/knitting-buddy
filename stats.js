@@ -88,7 +88,7 @@ function statsView() {
   const mediaCard = mediaCardHTML(inR);
   const castCard = bindoffCard(null, castTotals(inR.map(x => x.l)), castRatesHTML());
   const cur = +from <= +nowD && +nowD < +to;
-  return `<header class="hd"><h1>Stats</h1>${inR.length ? '<a class="share-ic" href="#/stats/share" aria-label="Share these stats"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></a>' : ''}</header>
+  return `<header class="hd"><h1>Stats</h1>${true ? '<a class="share-ic" href="#/stats/share" aria-label="Share these stats"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></a>' : ''}</header>
     <div class="seg wz-seg" style="margin-bottom:12px">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, l]) => `<button class="${ST.mode === v ? 'on' : ''}" data-st="mode" data-v="${v}">${l}</button>`).join('')}</div>
     <div class="st-nav"><button class="btn sm" data-st="prev" aria-label="Previous">‹</button><b>${stTitle()}</b><button class="btn sm" data-st="next" aria-label="Next">›</button></div>
     ${cur ? '' : '<button class="btn sm" style="margin:0 0 12px" data-st="today">Back to today</button>'}

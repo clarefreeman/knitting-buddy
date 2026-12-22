@@ -370,8 +370,7 @@ async function buildStatsSlides() {
 async function statsShareView() {
   const el = $('#app');
   el.innerHTML = `<a class="back" href="#/stats">‹ Stats</a><header class="hd"><h1>Share ${esc(stTitle().toLowerCase())}</h1></header>${footField()}<div class="slides" id="slides"><div class="label">Spinning up your cards…</div></div>`;
-  const [from, to] = stRange(); if (!stAllLogs().some(x => x.l.start >= +from && x.l.start < +to)) { $('#slides').innerHTML = '<div class="card empty"><h2>Nothing logged here yet</h2><p>Pick a day, week or month with some knitting in it.</p></div>'; return; }
-  const cards = await buildStatsSlides(); const box = $('#slides'); if (!box) return;
+  const [from, to] = stRange();   const cards = await buildStatsSlides(); const box = $('#slides'); if (!box) return;
   box.innerHTML = ''; box.dataset.name = 'knitting-stats'; box._build = buildStatsSlides;
   box._base = cards; showSlides(box);
 }
