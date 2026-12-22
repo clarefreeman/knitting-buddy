@@ -53,6 +53,7 @@ const actions = {
     if (navigator.vibrate) navigator.vibrate(12);
     const y = window.scrollY; render(); window.scrollTo(0, y); // stay put, so the next Row done is right where you left it
   },
+  bindtype: t => { const a = S.active; if (!a) return; const f = a.nk === 'co' ? 'ct' : 'bt'; a[f] = a[f] === t.dataset.k ? '' : t.dataset.k; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   rowkind: t => { if (!S.active) return; S.active.nk = t.dataset.k || ''; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   undo: () => { if (S.active) { untapRow(S.active); save(); const y = window.scrollY; render(); window.scrollTo(0, y); } },
   toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
@@ -65,10 +66,10 @@ const actions = {
   'edit-log': t => logDialog(getProject(t.dataset.pid), t.dataset.id),
   'save-log': t => {
     const p = getProject(t.dataset.pid); const when = new Date($('#l-when').value);
-    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 }, kind = $('#l-kind').value;
+    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 }, kind = $('#l-kind').value, bt = kind ? (kind === 'co' ? $('#l-ct').value : $('#l-bt').value) : '';
     const media = mediaFromDialog();
-    if (t.dataset.id) { const lg = p.logs.find(l => l.id === t.dataset.id); Object.assign(lg, data); if (kind) lg.kind = kind; else delete lg.kind; if (media) lg.media = media; else delete lg.media; }
-    else { p.logs.push({ id: uid(), src: 'manual', ...data, ...(kind ? { kind } : {}), ...(media ? { media } : {}) }); bumpStatus(p); }
+    if (t.dataset.id) { const lg = p.logs.find(l => l.id === t.dataset.id); Object.assign(lg, data); if (kind) lg.kind = kind; else delete lg.kind; if (bt) lg.bt = bt; else delete lg.bt; if (media) lg.media = media; else delete lg.media; }
+    else { p.logs.push({ id: uid(), src: 'manual', ...data, ...(kind ? { kind } : {}), ...(bt ? { bt } : {}), ...(media ? { media } : {}) }); bumpStatus(p); }
     save(); closeDialog(); render();
   },
   'delete-log': t => { const p = getProject(t.dataset.pid); p.logs = p.logs.filter(l => l.id !== t.dataset.id); save(); closeDialog(); render(); },

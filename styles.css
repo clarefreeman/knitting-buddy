@@ -501,3 +501,8 @@ dialog .wp-sticky { background: #fff; }
 
 .flines { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 0; }
 .flines .seg button i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.rowkind .seg.wrapseg { flex-wrap: wrap; border-radius: 18px; overflow: visible; }
+.rowkind .seg.wrapseg button { flex: 0 0 auto; }
+.name-edit { display: inline-flex; vertical-align: middle; margin-left: 10px; padding: 6px; border-radius: 50%; color: var(--muted); }
+.name-edit:active { background: rgba(0,0,0,.06); }
+.tabs.wz button.savenow { color: var(--action); font-weight: 600; }

@@ -82,10 +82,11 @@ function statsView() {
   const projects = plist.length ? `<div class="eyebrow">By project</div><div class="card">${plist.map(x => `<a class="arc st-p" href="#/p/${x.p.id}"><div style="min-width:0;flex:1"><b>${esc(x.p.name)}</b><span class="label">${fmtDur(x.sec)} · ${fmtNum(x.rows)} rows</span><div class="bar" style="margin-top:6px"><i style="width:${x.sec / pmax * 100}%"></i></div></div>${statusPill(x.p)}</a>`).join('')}</div>` : '';
   // --- entries
   const entries = [...inR].sort((a, b) => b.l.start - a.l.start).slice(0, 40);
-  const list = entries.length ? `<div class="eyebrow">Entries</div><div class="card">${entries.map(x => `<a class="arc" href="#/p/${x.p.id}"><div><b>${esc(x.p.name)} · ${esc(x.s.name)}</b><span class="label">${fmtD(new Date(x.l.start), { weekday: 'short', month: 'short', day: 'numeric' })} · ${x.l.rows} rows${x.l.rows && x.l.sec ? ' · ' + fmtDur(x.l.sec / x.l.rows) + '/row' : ''}${mediaById(x.l.media) ? ' · ' + esc(mediaById(x.l.media).name) : ''}</span></div><b style="white-space:nowrap">${fmtDur(x.l.sec)}</b></a>`).join('')}</div>` : `<div class="card empty" style="padding:26px">Nothing logged ${ST.mode === 'day' ? 'on this day' : ST.mode === 'week' ? 'this week' : 'this month'}.</div>`;
+  const list = entries.length ? `<div class="eyebrow">Entries</div><div class="card">${entries.map(x => `<a class="arc" href="#/p/${x.p.id}"><div><b>${esc(x.p.name)} · ${esc(x.s.name)}</b><span class="label">${fmtD(new Date(x.l.start), { weekday: 'short', month: 'short', day: 'numeric' })} · ${x.l.rows} rows${x.l.rows && x.l.sec ? ' · ' + fmtDur(x.l.sec / x.l.rows) + '/row' : ''}${x.l.kind ? ' · ' + BKINDS[x.l.kind].toLowerCase() + (x.l.bt ? ' (' + methodsOf(x.l.kind)[x.l.bt] + ')' : '') : ''}${mediaById(x.l.media) ? ' · ' + esc(mediaById(x.l.media).name) : ''}</span></div><b style="white-space:nowrap">${fmtDur(x.l.sec)}</b></a>`).join('')}</div>` : `<div class="card empty" style="padding:26px">Nothing logged ${ST.mode === 'day' ? 'on this day' : ST.mode === 'week' ? 'this week' : 'this month'}.</div>`;
   const kh = kindHTML(inR, 'Set a stitch type on your sections (Edit project → Sections) to see averages for ribbing, stockinette, colorwork and pattern work.');
   const kindsCard = kh ? `<div class="eyebrow">Average by stitch type</div><div class="card">${kh}</div>` : '';
   const mediaCard = mediaCardHTML(inR);
+  const castCard = bindoffCard(null, castTotals(inR.map(x => x.l)), castRatesHTML());
   const cur = +from <= +nowD && +nowD < +to;
   return `<header class="hd"><h1>Stats</h1></header>
     <div class="seg wz-seg" style="margin-bottom:12px">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, l]) => `<button class="${ST.mode === v ? 'on' : ''}" data-st="mode" data-v="${v}">${l}</button>`).join('')}</div>
@@ -93,7 +94,7 @@ function statsView() {
     ${cur ? '' : '<button class="btn sm" style="margin:0 0 12px" data-st="today">Back to today</button>'}
     <div class="card"><div class="trip"><div><b>${fmtDur(sum.sec)}</b><span>Time</span></div><div><b>${fmtNum(sum.rows)}</b><span>Rows</span></div><div><b>${sum.days}</b><span>Days knit</span></div></div>
     <div class="trip" style="margin-top:16px"><div><b>${sum.sessions}</b><span>Sessions</span></div><div><b>${sum.avg ? fmtDur(sum.avg) : '–'}</b><span>Avg row</span></div><div><b>${sum.sts ? fmtNum(sum.sts) : '–'}</b><span>Stitches</span></div></div></div>
-    ${habits}${bars}${kindsCard}${mediaCard}${seriesStatsHTML()}${calendar}${projects}${list}`;
+    ${habits}${bars}${kindsCard}${castCard}${mediaCard}${seriesStatsHTML()}${calendar}${projects}${list}`;
 }
 function statsRender(keep = true) { const y = window.scrollY; $('#app').innerHTML = statsView(); window.scrollTo(0, keep ? y : 0); }
 

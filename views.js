@@ -39,8 +39,8 @@ function finishDialog() {
   const a = S.active; if (!a) return;
   const p = getProject(a.pid), s = p.sections.find(x => x.id === a.sid);
   const sec = Math.round(elapsed(a)), cnt = {};
-  Object.keys(a.fl || {}).forEach(i => { if (+i < a.taps.length) cnt[a.fl[i]] = (cnt[a.fl[i]] || 0) + 1; });
-  const sp = Object.entries(cnt).map(([k, n]) => `${n} ${BKINDS[k].toLowerCase()}${n === 1 ? '' : 's'}`);
+  Object.keys(a.fl || {}).forEach(i => { if (+i < a.taps.length) { const k = a.fl[i], b = (a.fb || {})[i]; cnt[k] = cnt[k] || { n: 0, bt: {} }; cnt[k].n++; if (b) cnt[k].bt[b] = 1; } });
+  const sp = Object.entries(cnt).map(([k, v]) => { const m = Object.keys(v.bt).map(b => methodsOf(k)[b]).join(', '); return `${v.n} ${BKINDS[k].toLowerCase()}${v.n === 1 ? '' : 's'}${m ? ' (' + m + ')' : ''}`; });
   openDialog(`<h2>Finish session</h2>
     <p class="label" style="margin-bottom:14px">${esc(s ? s.name : 'Section')} · ${fmtDur(sec)}</p>
     <label class="field"><span>${sp.length ? 'Regular rows' : 'Rows knitted'}</span><input id="f-rows" type="number" min="0" value="${plainTaps(a)}"></label>
@@ -53,14 +53,14 @@ function saveActive(rowsOverride, media) {
   const a = S.active; if (!a) return;
   const p = getProject(a.pid); const sec = Math.round(elapsed(a));
   const fl = a.fl || {}, all = a.taps.map((t, i) => Math.round(t - (a.taps[i - 1] || 0))), sp = {};
-  Object.keys(fl).forEach(i => { if (+i < a.taps.length) { const k = fl[i], x = sp[k] = sp[k] || { sec: 0, rows: 0 }; x.sec += all[i]; x.rows++; } });
+  Object.keys(fl).forEach(i => { if (+i < a.taps.length) { const bt = (a.fb || {})[i] || '', k = fl[i] + '|' + bt, x = sp[k] = sp[k] || { sec: 0, rows: 0 }; x.sec += all[i]; x.rows++; } });
   const nSp = Object.values(sp).reduce((n, x) => n + x.rows, 0), secSp = Object.values(sp).reduce((n, x) => n + x.sec, 0);
   const rows = rowsOverride != null ? rowsOverride : Math.max(0, a.taps.length - nSp), secReg = Math.max(0, sec - secSp);
   if (secReg > 0 || rows > 0) {
     const rt = all.filter((_, i) => !fl[i]);
     p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec: secReg, rows, src: a.taps.length ? 'taps' : 'timer', rt, ...(media ? { media } : {}) });
   }
-  Object.entries(sp).forEach(([k, x]) => p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec: x.sec, rows: x.rows, src: 'taps', kind: k }));
+  Object.entries(sp).forEach(([k, x]) => { const [kind, bt] = k.split('|'); p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec: x.sec, rows: x.rows, src: 'taps', kind, ...(bt ? { bt } : {}) }); });
   S.active = null; save(); keepAwake(false);
 }
 
@@ -116,6 +116,8 @@ function logDialog(p, logId) {
     <div class="two"><label class="field"><span>Minutes</span><input id="l-min" type="number" min="0" step="1" value="${l ? Math.round(l.sec / 60) : ''}"></label>
     <label class="field"><span>Rows</span><input id="l-rows" type="number" min="0" value="${l ? l.rows : ''}"></label></div>
     <label class="field"><span>Counts as</span><select id="l-kind"><option value="">Regular rows</option>${Object.entries(BKINDS).map(([k, n]) => `<option value="${k}" ${l && l.kind === k ? 'selected' : ''}>${n}s (own stats)</option>`).join('')}</select></label>
+    <label class="field"><span>Bind-off method (if a bind-off)</span><select id="l-bt"><option value="">Not set</option>${Object.entries(BTYPES).map(([k, n]) => `<option value="${k}" ${l && l.kind !== 'co' && l.bt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="field"><span>Cast-on method (if a cast-on)</span><select id="l-ct"><option value="">Not set</option>${Object.entries(CTYPES).map(([k, n]) => `<option value="${k}" ${l && l.kind === 'co' && l.bt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${mediaField(l && l.media)}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="save-log" data-pid="${p.id}" data-id="${l ? l.id : ''}">Save</button></div>
     ${l ? `<button class="btn danger sm" style="margin-top:10px;width:100%" data-act="delete-log" data-pid="${p.id}" data-id="${l.id}">Delete entry</button>` : ''}`);
@@ -168,16 +170,16 @@ function projectView(p) {
     const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
     return `<div><h3>${x.s.finished ? '✓ ' : ''}${esc(x.s.name)}</h3><div class="label">${x.s.finished ? 'Finished · ' : ''}${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
       ${x.s.target ? `<div class="bar"><i style="width:${x.pct * 100}%"></i></div>` : ''}
-      ${x.s.target && !x.finished && x.left > 0 && x.est > 0 ? `<div class="label" style="margin-top:6px">≈ ${fmtDur(x.est)} left</div>` : ''}
+      ${x.s.target && !x.finished && x.est > 0 ? `<div class="label" style="margin-top:6px">≈ ${fmtDur(x.est)} left${x.coEst > 0 ? ` · incl. ${fmtDur(x.coEst)} cast-on` : ''}${x.boEst > 0 ? ` · incl. ${fmtDur(x.boEst)} bind-off` : ''}</div>` : ''}${!x.finished && x.coNote ? `<div class="label" style="margin-top:4px">${esc(x.coNote)}</div>` : ''}${!x.finished && x.boNote ? `<div class="label" style="margin-top:4px">${esc(x.boNote)}</div>` : ''}
       ${spark(v)}<div class="up">${x.avg ? fmtDur(x.avg) + '/row' : ''}${chg !== null ? ' · ' + (chg >= 0 ? 'Up ' : 'Down ') + Math.abs(chg) + '%' : ''}</div></div>`;
   }).join('');
   const logs = [...p.logs].sort((m, n) => n.start - m.start).slice(0, 30).map(l => {
     const s = p.sections.find(x => x.id === l.sid);
-    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + BKINDS[l.kind].toLowerCase() : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
+    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + BKINDS[l.kind].toLowerCase() + (l.bt ? ' (' + methodsOf(l.kind)[l.bt] + ')' : '') : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
   }).join('');
   const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.round(st.pct * 100)}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
   return `<a class="back" href="#/">‹ Projects</a>
-    <header class="hd"><h1>${esc(p.name)}</h1></header>
+    <header class="hd"><h1>${esc(p.name)}<button class="name-edit" data-act="edit-project" data-id="${p.id}" aria-label="Edit project"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button></h1></header>
     <label class="statusrow"><span class="label">Status</span><select class="statusel s-${projStatus(p)}" data-status="${p.id}" aria-label="Project status">${STATUSES.map(s => `<option value="${s[0]}" ${projStatus(p) === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></label>
     ${other ? `<div class="banner"><span>Session running on ${esc(other.name)}</span><a class="btn sm" href="#/p/${other.id}">Open</a></div>` : ''}
     <div class="trip top"><div><b>${fmtDur(st.totalSec)}</b><span>Time</span></div><div><b>${fmtNum(st.totalRows)}</b><span>Rows</span></div><div><b>${st.avg ? fmtDur(st.avg) : '–'}</b><span>Avg row</span></div></div>
@@ -234,10 +236,19 @@ function updateTimer() {
 setInterval(updateTimer, 500);
 
 // bind-off rounds get their own numbers; they never feed the row averages above
-function bindoffCard(p, st) {
+function bindoffCard(p, st, extra = '') {
   const k = Object.keys(BKINDS).filter(x => st.special[x] && (st.special[x].rows || st.special[x].sec)); if (!k.length) return '';
-  return `<div class="eyebrow">Bind-off rounds</div><div class="card"><div class="kinds">${k.map(x => { const v = st.special[x]; return `<div class="kind"><div><b>${BKINDS[x]}s</b><span class="label">${plural(v.rows, 'round')} · ${fmtDur(v.sec)}</span></div><b>${v.rows ? fmtDur(v.sec / v.rows) + '/round' : '–'}</b></div>`; }).join('')}</div>
-    <div class="label" style="margin-top:10px">Kept out of your row counts and averages.</div></div>`;
+  return `<div class="eyebrow">Bind-off and cast-on</div><div class="card"><div class="kinds">${k.map(x => { const v = st.special[x]; return `<div class="kind"><div><b>${BKINDS[x]}s</b><span class="label">${x === 'co' ? plural(v.rows, 'cast-on') : plural(v.rows, 'round')} · ${fmtDur(v.sec)}</span></div><b>${v.rows ? fmtDur(v.sec / v.rows) + (x === 'co' ? '' : '/round') : '–'}</b></div>`; }).join('')}</div>
+    ${bindoffByType(st)}${extra}<div class="label" style="margin-top:10px">Kept out of your row counts and averages.</div></div>`;
+}
+// the same rounds split by bind-off method: one block per method, with setup and bind-off rounds side by side
+function bindoffByType(st) {
+  const blocks = [['By bind-off method', st.byType, BTYPES, [['Setup', 'bs'], ['Bind-off', 'bo']]], ['By cast-on method', st.byCast, CTYPES, [['Cast-on', 'co']]]];
+  const line = (n, v) => v ? `<span class="label">${n}: ${plural(v.rows, n === 'Cast-on' ? 'cast-on' : 'round')} · ${v.rows ? fmtDur(v.sec / v.rows) + (n === 'Cast-on' ? ' each' : '/round') : fmtDur(v.sec)}</span>` : '';
+  return blocks.map(([title, data, names, lines]) => {
+    const ks = Object.keys(data || {}).filter(b => b || Object.keys(data).length > 1); if (!ks.length) return '';
+    return `<div class="eyebrow" style="margin:16px 0 6px">${title}</div><div class="kinds">${[...Object.keys(names), ''].filter(b => ks.includes(b)).map(b => `<div class="kind"><div><b>${b ? names[b] : 'Method not set'}</b>${lines.map(([n, k]) => line(n, data[b][k])).join('')}</div></div>`).join('')}</div>`;
+  }).join('');
 }
 // "The row you're on is…" under the timer: applied when you tap Row done (the tap finishes that row), then it goes back to Regular
-const rowKindHTML = a => `<div class="rowkind"><span class="label">The row you're on is</span><div class="seg">${[['', 'Regular'], ['bs', 'Bind-off setup'], ['bo', 'Bind-off']].map(([v, l]) => `<button class="${(a.nk || '') === v ? 'on' : ''}" data-act="rowkind" data-k="${v}">${l}</button>`).join('')}</div></div>`;
+const rowKindHTML = a => `<div class="rowkind"><span class="label">The row you're on is</span><div class="seg">${[['', 'Regular'], ['co', 'Cast-on'], ['bs', 'Bind-off setup'], ['bo', 'Bind-off']].map(([v, l]) => `<button class="${(a.nk || '') === v ? 'on' : ''}" data-act="rowkind" data-k="${v}">${l}</button>`).join('')}</div>${a.nk ? `<span class="label" style="margin-top:8px">${a.nk === 'co' ? 'Cast-on' : 'Bind-off'} method</span><div class="seg wrapseg">${Object.entries(methodsOf(a.nk)).map(([v, l]) => `<button class="${((a.nk === 'co' ? a.ct : a.bt) || '') === v ? 'on' : ''}" data-act="bindtype" data-k="${v}">${l}</button>`).join('')}</div>` : ''}</div>`;

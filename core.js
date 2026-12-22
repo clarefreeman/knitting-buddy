@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 137; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 142; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -13,9 +13,14 @@ function load() {
 function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
 // A row can be flagged as a bind-off setup round ('bs') or a bind-off round ('bo'): it keeps its time, but stays out of the row counts and averages.
 // While knitting, a.nk is the flag for the next Row done and a.fl maps tap number -> flag; saved sessions split those rows into their own log entries (log.kind).
-const BKINDS = { bs: 'Bind-off setup round', bo: 'Bind-off round' };
-const tapRow = a => { a.taps.push(elapsed(a)); if (a.nk) { (a.fl = a.fl || {})[a.taps.length - 1] = a.nk; a.nk = ''; } };
-const untapRow = a => { if (a.fl) delete a.fl[a.taps.length - 1]; a.taps.pop(); };
+const BKINDS = { bs: 'Bind-off setup round', bo: 'Bind-off round', co: 'Cast-on' };
+// a.bt is the bind-off method chosen for the session; a.fb remembers it for each flagged tap (log.bt)
+const BTYPES = { italian: 'Italian', jenny: "Jenny's", icelandic: 'Icelandic', pattern: 'In pattern', other: 'Other' };
+// cast-on methods (a.ct while knitting); a flagged row's method is stored in log.bt whichever kind it is
+const CTYPES = { italian: 'Italian', longtail: 'Long tail', german: 'German long tail', knitted: 'Knitted', cabled: 'Cabled', backward: 'Backward loop', other: 'Other' };
+const methodsOf = k => k === 'co' ? CTYPES : BTYPES;
+const tapRow = a => { a.taps.push(elapsed(a)); if (a.nk) { const i = a.taps.length - 1; (a.fl = a.fl || {})[i] = a.nk; (a.fb = a.fb || {})[i] = (a.nk === 'co' ? a.ct : a.bt) || ''; a.nk = ''; } };
+const untapRow = a => { if (a.fl) delete a.fl[a.taps.length - 1]; if (a.fb) delete a.fb[a.taps.length - 1]; a.taps.pop(); };
 const plainTaps = a => a.taps.length - (a.fl ? Object.keys(a.fl).filter(i => +i < a.taps.length).length : 0);
 const getProject = id => S.projects.find(p => p.id === id);
 
@@ -109,7 +114,7 @@ const statusRank = p => STATUSES.findIndex(s => s[0] === projStatus(p));
 function bumpStatus(p) { if (p && (p.status === 'planned' || p.status === 'hold')) p.status = 'progress'; }
 
 // ---------- stitch types (per section) ----------
-const KINDS = [['rib', 'Ribbing'], ['stock', 'Stockinette'], ['color', 'Colorwork'], ['pattern', 'In pattern'], ['cast', 'Cast-on / bind-off']];
+const KINDS = [['rib', 'Ribbing'], ['stock', 'Stockinette'], ['color', 'Colorwork'], ['dk', 'Double knitting'], ['pattern', 'In pattern'], ['cast', 'Cast-on / bind-off']];
 // cast-on / bind-off time counts towards the total, but never towards a pace average
 const isCast = (p, sid) => { const s = p.sections.find(x => x.id === sid); return !!s && s.kind === 'cast'; };
 const kindName = k => (KINDS.find(x => x[0] === k) || [0, 'Not set'])[1];
@@ -137,6 +142,52 @@ function kindHTML(arr, hint) {
     ${ks.rows.map(g => `<div class="kind"><div><b>${kindName(g.k)}</b><span class="label">${g.k === 'cast' ? 'Not in the averages' : `${fmtNum(g.rows)} rows · ${fmtDur(g.sec)}${g.perSt ? ' · ' + (g.perSt).toFixed(2) + ' s/st' : ''}`}</span>${g.k === 'cast' ? '' : `<div class="bar" style="margin-top:6px"><i style="width:${g.avg / mx * 100}%"></i></div>`}</div><b>${g.k === 'cast' ? fmtDur(g.sec) : g.avg ? fmtDur(g.avg) + '/row' : '–'}</b></div>`).join('')}</div>`;
 }
 
+// ---------- bind-off and cast-on time ----------
+// stitches on the needle when a section is cast on (where it starts) or bound off (where it ends); else its per-row count
+const coSts = s => (s && ((s.stsMode === 'change' && s.stsA) || s.sts)) || 0;
+const boSts = s => (s && ((s.stsMode === 'change' && s.stsB) || s.sts)) || 0;
+// seconds per stitch for one method, from every such round logged in any project (setup round and bind-off round kept apart)
+function methodRate(bt, cast) {
+  const r = { bs: { sec: 0, st: 0 }, bo: { sec: 0, st: 0 }, co: { sec: 0, st: 0 } };
+  S.projects.forEach(q => q.logs.forEach(l => {
+    if (!l.kind || (l.kind === 'co') !== !!cast || (l.bt || '') !== bt || !(l.sec > 0 && l.rows > 0)) return;
+    const n = (cast ? coSts : boSts)(q.sections.find(x => x.id === l.sid)); if (n) { r[l.kind].sec += l.sec; r[l.kind].st += l.rows * n; }
+  }));
+  const f = k => r[k].st ? r[k].sec / r[k].st : 0;
+  return { bo: f('bo'), bs: f('bs'), co: f('co') };
+}
+// the same bind-off and cast-on totals for any list of log entries (the Stats page uses it for a day, week or month)
+function castTotals(logs) {
+  const special = {}, byType = {}, byCast = {};
+  logs.forEach(l => { if (!l.kind) return; const add = (o, k) => { const x = o[k] = o[k] || { sec: 0, rows: 0 }; x.sec += l.sec; x.rows += l.rows; return x; }; add(special, l.kind); const bk = l.kind === 'co' ? byCast : byType; add(bk[l.bt || ''] = bk[l.bt || ''] || {}, l.kind); });
+  return { special, byType, byCast };
+}
+// seconds per stitch for every method you have data for, across all projects: what the section estimates use
+function castRatesHTML() {
+  const rows = [];
+  [[BTYPES, false, 'bind-off'], [CTYPES, true, 'cast-on']].forEach(([names, cast, label]) => Object.entries(names).forEach(([k, n]) => {
+    const r = methodRate(k, cast), t = cast ? r.co : r.bo + r.bs; if (t) rows.push(`<div class="kind"><div><b>${n} ${label}</b><span class="label">${cast ? '' : (r.bs ? 'setup round + bind-off round' : 'bind-off round')}${cast ? 'per stitch' : ''}</span></div><b>${t.toFixed(2)} s/st</b></div>`);
+  }));
+  return rows.length ? `<div class="eyebrow" style="margin:16px 0 6px">Time per stitch, all projects</div><div class="kinds">${rows.join('')}</div>` : '';
+}
+
+// time still to come for a section's bind-off and cast-on: stitches x the method's rate, for whichever part isn't logged yet
+function castEstimates(p, s, rowsDone) {
+  const out = { bo: 0, boNote: '', co: 0, coNote: '' }; if (s.finished) return out;
+  const has = (k, sid) => p.logs.some(l => l.sid === s.id && l.kind === k);
+  if (s.bo) {
+    const n = boSts(s), name = BTYPES[s.bt || ''] || 'bind-off';
+    if (!n) out.boNote = "Add this section's stitch count to include its bind-off in the estimate.";
+    else { const r = methodRate(s.bt || '', false); out.bo = n * ((has('bo') ? 0 : r.bo) + (has('bs') ? 0 : r.bs)); if (!r.bo && !has('bo')) out.boNote = `No ${name} bind-off logged yet, so it isn't in the estimate.`; }
+  }
+  if (s.co && !has('co') && !(rowsDone > 0)) {
+    const n = coSts(s), name = CTYPES[s.ct || ''] || 'cast-on';
+    if (!n) out.coNote = "Add this section's stitch count to include its cast-on in the estimate.";
+    else { const r = methodRate(s.ct || '', true); out.co = n * r.co; if (!r.co) out.coNote = `No ${name} cast-on logged yet, so it isn't in the estimate.`; }
+  }
+  return out;
+}
+
 // ---------- stats ----------
 // time and timed rows per section of a project, for comparing one knit with the next (src 'set' entries carry no time)
 function prevTotals(pp) {
@@ -149,10 +200,10 @@ function stats(p) {
   const prevP = p.prev ? getProject(p.prev) : null, prevT = prevTotals(prevP); let prevUsed = false;
   const sec = {}, rows = {}, timedSec = {}, timedRows = {};
   p.sections.forEach(s => { sec[s.id] = 0; rows[s.id] = 0; timedSec[s.id] = 0; timedRows[s.id] = 0; });
-  let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const special = {}, castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
+  let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const special = {}, byType = {}, byCast = {}, castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
   p.logs.forEach(l => {
     if (!(l.sid in sec)) return;
-    if (l.kind) { sec[l.sid] += l.sec; totalSec += l.sec; const x = special[l.kind] = special[l.kind] || { sec: 0, rows: 0 }; x.sec += l.sec; x.rows += l.rows; return; } // bind-off rounds: time counts, rows and averages don't
+    if (l.kind) { sec[l.sid] += l.sec; totalSec += l.sec; const x = special[l.kind] = special[l.kind] || { sec: 0, rows: 0 }; x.sec += l.sec; x.rows += l.rows; const bk = l.kind === 'co' ? byCast : byType, y = bk[l.bt || ''] = bk[l.bt || ''] || {}, z = y[l.kind] = y[l.kind] || { sec: 0, rows: 0 }; z.sec += l.sec; z.rows += l.rows; return; } // bind-off rounds: time counts, rows and averages don't
     sec[l.sid] += l.sec; rows[l.sid] += l.rows; totalSec += l.sec; totalRows += l.rows;
     if (l.rows > 0 && l.sec > 0) { timedSec[l.sid] += l.sec; timedRows[l.sid] += l.rows; if (!castIds.has(l.sid)) { tS += l.sec; tR += l.rows; } }
   });
@@ -169,12 +220,12 @@ function stats(p) {
     // lean on the previous knit until this one has a few timed rows of its own
     let rowSec = (timedRows[s.id] >= 8 && avgS) || avgPrev || avgS || (s.sts && secPerStitch ? s.sts * secPerStitch : avg);
     if (avgPrev && !(timedRows[s.id] >= 8 && avgS) && s.target && left) prevUsed = true;
-    const est = left * rowSec;
+    const ce = castEstimates(p, s, rows[s.id]), est = left * rowSec + (s.target ? ce.bo + ce.co : 0);
     if (s.target) { targetRows += s.target; doneCapped += fin ? s.target : Math.min(rows[s.id], s.target); remaining += est; if (left && !rowSec) missing = true; }
     if (!s.target) { if (s.estH > 0) { manual++; remaining += fin ? 0 : Math.max(0, s.estH * 3600 - sec[s.id]); } else if (prevT[s.prevId] && prevT[s.prevId].sec > 0 && s.kind !== 'cast') { manual++; remaining += fin ? 0 : Math.max(0, prevT[s.prevId].sec - sec[s.id]); if (!fin) prevUsed = true; } else if (s.kind !== 'cast' && !fin) skipped.push(s.name); }
-    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
+    return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, boEst: s.target ? ce.bo : 0, coEst: s.target ? ce.co : 0, boNote: ce.boNote, coNote: ce.coNote, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
   });
-  return { special, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
+  return { special, byType, byCast, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
 }
 function allTimePace() {
   let s = 0, st = 0;
