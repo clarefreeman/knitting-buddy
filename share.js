@@ -29,7 +29,7 @@ function trip(x, items, Y, vc = C.ink, lc = C.muted) {
 }
 // the line at the foot of every card: your handle if you've typed one on the share page, else the app name
 const shareFoot = () => (S.shareFoot || '').trim() || 'Knitting Buddy';
-function footer(x, base = H - 92) { txt(x, shareFoot(), W / 2, base, 28, { color: C.muted, align: 'center', weight: 500 }); }
+function footer(x, base = H - 92, color = C.muted) { txt(x, shareFoot(), W / 2, base, 28, { color, align: 'center', weight: 500 }); }
 
 function strand(x, X, Y, w, h, color, thick = 9) {
   x.beginPath(); x.moveTo(X, Y + h * .7);
@@ -196,7 +196,7 @@ const asStory = c => {
   x.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; x.fillRect(0, 0, W, 1920); x.drawImage(c, 0, (1920 - H) / 2); return o;
 };
 function showSlides(box) {
-  const story = S.shareFmt === 'story', cards = box._base.map(c => story ? (c._story || asStory(c)) : c);
+  const story = S.shareFmt === 'story', cards = box._base.filter(c => !(story && c._skipStory)).map(c => story ? (c._story || asStory(c)) : c);
   box.innerHTML = `<div class="seg wz-seg">${[['feed', 'Feed · 4:5'], ['story', 'Story · 9:16']].map(([v, l]) => `<button class="${(story ? 'story' : 'feed') === v ? 'on' : ''}" data-fmt="${v}">${l}</button>`).join('')}</div>`;
   cards.forEach((c, i) => {
     const d = document.createElement('div'); d.className = 'slide'; d.appendChild(c);
@@ -224,6 +224,41 @@ async function exportCard(i, share) {
 
 // ---------- Stats share cards: the day, week or month shown on the Stats tab ----------
 // "This week unraveled": drawn at feed size (1080 x 1350) or story size (1080 x 1920), where the card fills the screen and adds "where the hours went"
+// two-tone heading: plain words in aubergine, then an italic accent ("When I knit *this week*"), shrunk to fit one line
+function twoTone(x, plain, accent, accCol, base, color = '#4b1434') {
+  let size = 120, w1 = 0;
+  for (; ; size -= 4) { x.font = `400 ${size}px ${SERIF}`; x.letterSpacing = '-3px'; w1 = x.measureText(plain + ' ').width; x.font = `italic 400 ${size}px ${SERIF}`; if (w1 + x.measureText(accent).width <= 880 || size <= 44) break; }
+  txt(x, plain + ' ', 100, base, size, { font: SERIF, ls: -3, color }); txt(x, accent, 100 + w1, base, size, { font: SERIF, italic: true, color: accCol, ls: -3 });
+}
+const AUBG = '#4b1434', DASH = '#e6dfd0';
+const dashRule = (x, Y) => { x.save(); x.setLineDash([12, 12]); x.strokeStyle = DASH; x.lineWidth = 2; x.beginPath(); x.moveTo(100, Y); x.lineTo(W - 100, Y); x.stroke(); x.restore(); };
+const PACEC = ['#7c94f8', '#de76b9', '#f5bb49', '#367272', '#ed6c34', '#4b1434'];
+// "When I knit this week": the day bars and the three little facts under them
+function drawWhen(x, o, T) {
+  const X0 = 100, Y0 = T + 157, h = 400, w = W - 200, vals = o.vals, labels = o.labels, gap = vals.length > 10 ? 6 : 22, bw = (w - gap * (vals.length - 1)) / vals.length, mx = Math.max(1, ...vals);
+  const DAYCOL = ['#de76b9', '#4b1434', '#367272', '#ab9e36', '#ed6c34', '#f5bb49', '#f7c9db'];
+  vals.forEach((v, i) => { const bh = v ? Math.max(14, v / mx * h) : 6, bx = X0 + i * (bw + gap); rr(x, bx, Y0 + h - bh, bw, bh, Math.min(14, bw / 2), DAYCOL[i % 7]);
+    if (labels[i]) txt(x, labels[i], bx + bw / 2, Y0 + h + 49, vals.length > 10 ? 28 : 34, { align: 'center', color: AUBG, weight: 500 }); });
+  let Y = Y0 + h + 88; o.rows.forEach(r => { dashRule(x, Y); txt(x, r[0], 100, Y + 70, 34, { color: AUBG, weight: 400 }); txt(x, r[1], W - 100, Y + 70, 46, { font: SERIF, align: 'right', color: AUBG }); Y += 108; });
+  if (!o.noEnd) dashRule(x, Y); return Y;
+}
+// "What I knit this week": a strand of the projects and a list under it (4 rows at most, the rest folded into Other)
+function drawKnit(x, list, T) {
+  const tot = list.reduce((a, e) => a + e.sec, 0) || 1, avail = 880 - 4 * (list.length - 1), ws = list.map(e => Math.max(34, e.sec / tot * avail)), k = avail / ws.reduce((a, b) => a + b, 0); let X = 100;
+  list.forEach((e, i) => { rr(x, X, T + 163, ws[i] * k, 34, 17, e.col); X += ws[i] * k + 4; });
+  const first = T + 226;
+  list.forEach((e, i) => { const top = first + i * 121; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 30, 14, 0, 7); x.fill();
+    const nm = e.name.length > 22 ? e.name.slice(0, 21) + '…' : e.name;
+    txt(x, nm, 148, top + 44, 52, { font: SERIF, color: AUBG }); txt(x, fmtDur(e.sec), W - 100, top + 44, 44, { align: 'right', ls: -1, color: AUBG });
+    txt(x, plural(e.rows, 'row'), 148, top + 89, 28, { color: 'rgba(75,20,52,.7)', weight: 400 }); txt(x, Math.round(e.sec / tot * 100) + '%', W - 100, top + 89, 28, { color: 'rgba(75,20,52,.7)', weight: 400, align: 'right' }); });
+}
+// "Pace by stitch type" / "Pace by method": seconds per stitch with a bar each
+function drawPace(x, rows, firstTop) {
+  const mx = Math.max(...rows.map(g => g.rate));
+  rows.forEach((g, i) => { const top = firstTop + i * 126, col = PACEC[i % PACEC.length];
+    txt(x, g.name, 100, top + 46, 54, { font: SERIF, ls: -1, color: AUBG }); txt(x, g.rate.toFixed(2) + 's / stitch', W - 100, top + 46, 44, { align: 'right', ls: -1, color: AUBG });
+    x.save(); x.globalAlpha = .28; rr(x, 100, top + 72, 880, 22, 11, col); x.restore(); rr(x, 100, top + 72, Math.max(24, 880 * g.rate / mx), 22, 11, col); });
+}
 // "December unraveled": the month at a glance, with a shaded calendar and the best day (story size adds the best-day box)
 function drawMonth(o) {
   const story = o.story, h = story ? 1920 : H, [c, x] = mk(story ? '#ff6117' : '#4b1434', h), AUB = '#4b1434', OL = '#ab9e36', PINK = '#de76b9';
@@ -253,7 +288,7 @@ function drawMonth(o) {
     txt(x, nm, 141, Y + 130, 52, { font: SERIF, color: AUB }); txt(x, fmtDur(o.best.sec), 939, Y + 130, 44, { align: 'right', ls: -1, color: AUB });
     txt(x, `${plural(o.best.rows, 'row')} • ${fmtNum(o.best.sts)} stitches`, 141, Y + 172, 28, { color: 'rgba(75,20,52,.7)', weight: 400 }); txt(x, plural(o.best.projects, 'project'), 939, Y + 172, 28, { color: 'rgba(75,20,52,.7)', weight: 400, align: 'right' });
   }
-  footer(x, h - (story ? 107 : 92)); return [c, x];
+  footer(x, h - (story ? 86 : 92)); return [c, x];
 }
 const ordinalSuffix = n => (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10];
 function drawUnraveled(o) {
@@ -269,7 +304,7 @@ function drawUnraveled(o) {
   const dash = Y => { x.save(); x.setLineDash([12, 12]); x.strokeStyle = I; x.lineWidth = 2; x.beginPath(); x.moveTo(100, Y); x.lineTo(W - 100, Y); x.stroke(); x.restore(); };
   const strand2 = (Y, items) => { const n = items.length, avail = 880 - 4 * (n - 1), tot = items.reduce((a, e) => a + e.sec, 0) || 1, ws = items.map(e => Math.max(34, e.sec / tot * avail)), k = avail / ws.reduce((a, b) => a + b, 0); let X = 100; items.forEach((e, i) => { rr(x, X, Y, ws[i] * k, 34, 17, e.col); X += ws[i] * k + 4; }); };
   const fit = (s, px, wmax, font) => { x.font = `${font} ${px}px ${SERIF}`; x.letterSpacing = '0px'; while (x.measureText(s).width > wmax && s.length > 3) s = s.slice(0, -2); return s; };
-  const footBase = h - (o.story ? 107 : 92), listLimit = footBase - 44;
+  const footBase = h - (o.story ? 86 : 92), listLimit = footBase - 8;
   let Y = B + 216;
   if (o.media.length) {
     dash(Y); txt(x, 'Accompanied by...', 100, Y + 75, 46, { font: SERIF, italic: true, color: C.muted }); strand2(Y + 111, o.media);
@@ -285,7 +320,7 @@ function drawUnraveled(o) {
       txt(x, e.name.length > 22 ? fit(e.name, 52, 560, '400') + '…' : e.name, 148, top + 44, 52, { font: SERIF }); txt(x, fmtDur(e.sec), W - 100, top + 44, 44, { align: 'right', ls: -1 });
       txt(x, plural(e.rows, 'row'), 148, top + 88, 28, { color: C.muted, weight: 400 }); txt(x, Math.round(e.sec / tot * 100) + '%', W - 100, top + 88, 28, { color: C.muted, weight: 400, align: 'right' }); });
   }
-  footer(x, footBase); return [c, x];
+  footer(x, footBase, C.muted); return [c, x];
 }
 async function buildStatsSlides() {
   try { await Promise.all([document.fonts.load(`400 80px 'Instrument Serif'`), document.fonts.load(`italic 400 40px 'Instrument Serif'`), document.fonts.load(`500 30px "Instrument Sans"`)]); } catch (e) {}
@@ -320,51 +355,57 @@ async function buildStatsSlides() {
     }
     const [c] = draw({ ...d, story: false }); c._story = draw({ ...d, story: true })[0]; out.push(c); }
 
-  // 2 — when you knit
-  { const [c, x] = mk('#f5bb49'); frame(x, 'When you knit', null);
-    let vals, labels, valFmt = true;
-    if (ST.mode === 'week') { vals = Array.from({ length: 7 }, (_, i) => all.filter(q => dayKey(q.l.start) === dayKey(addDays(from, i))).reduce((a, q) => a + q.l.sec, 0)); labels = 'MTWTFSS'.split(''); }
-    else if (ST.mode === 'month') { const n = Math.round((to - from) / 864e5); vals = Array.from({ length: n }, (_, i) => all.filter(q => dayKey(q.l.start) === dayKey(addDays(from, i))).reduce((a, q) => a + q.l.sec, 0)); labels = vals.map((_, i) => (i === 0 || (i + 1) % 7 === 0) ? String(i + 1) : ''); }
-    else { vals = stTimeOfDay(inR); labels = ST_PARTS.map(p => p[0]); }
-    const DAYCOL = ['#de76b9', '#4b1434', '#367272', '#ab9e36', '#ed6c34', '#f5bb49', '#f7c9db'], mx = Math.max(1, ...vals), X0 = 100, Y0 = 280, w = W - 200, h = 400, gap = vals.length > 10 ? 6 : 22, bw = (w - gap * (vals.length - 1)) / vals.length;
-    vals.forEach((v, i) => { const bh = v ? Math.max(14, v / mx * h) : 6, bx = X0 + i * (bw + gap); rr(x, bx, Y0 + h - bh, bw, bh, Math.min(14, bw / 2), DAYCOL[i % 7]);
-      if (labels[i]) txt(x, labels[i], bx + bw / 2, Y0 + h + 46, vals.length > 10 ? 28 : 34, { align: 'center', color: C.ink, weight: 500 }); });
-    const sk = stStreaks(all), tod = stTimeOfDay(inR), todMax = Math.max(...tod), top = todMax ? tod.indexOf(todMax) : -1;
-    const dayTot = {}; inR.forEach(q => { const k = dayKey(q.l.start); dayTot[k] = (dayTot[k] || 0) + q.l.sec; });
-    const bk = Object.keys(dayTot).sort((a, b) => dayTot[b] - dayTot[a])[0];
-    const rows = [['Favourite time', top >= 0 ? ST_PARTS[top][0] : '–'], ['Longest streak', plural(sk.best, 'day')], ST.mode !== 'day' ? ['Busiest day', bk ? (() => { const [y, m, d] = bk.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + fmtDur(dayTot[bk]); })() : '–'] : ['Sessions', String(sum.sessions)]];
-    rows.forEach((r, i) => { const Y = 820 + i * 120; x.fillStyle = 'rgba(34,36,51,.18)'; x.fillRect(100, Y - 40, W - 200, 2); txt(x, r[0], 100, Y + 30, 34, { color: C.ink, weight: 400 }); txt(x, r[1], W - 100, Y + 30, 46, { font: SERIF, align: 'right' }); });
-    footer(x); out.push(c); }
+  // phrase for the headings: "this week", "last week", "Dec. 6 – 14", "this month", "today" …
+  const nowD0 = sod(Date.now()), lastMon0 = addDays(mondayOf(Date.now()), -7), shortD0 = d => { const m = fmtD(d, { month: 'short' }); return (m === 'May' ? m : m.replace(/\.$/, '') + '.') + ' ' + d.getDate(); }, last0 = addDays(to, -1);
+  const per = ST.mode === 'week' ? (+from === +mondayOf(Date.now()) ? 'this week' : +from === +lastMon0 ? 'last week' : shortD0(from) + ' – ' + (from.getMonth() === last0.getMonth() ? last0.getDate() : shortD0(last0)))
+    : ST.mode === 'month' ? (from.getMonth() === nowD0.getMonth() && from.getFullYear() === nowD0.getFullYear() ? 'this month' : 'in ' + fmtD(from, { month: 'long' }))
+    : (+from === +nowD0 ? 'today' : 'on ' + shortD0(from));
+  // what each section needs
+  let vals, labels;
+  if (ST.mode === 'week') { vals = Array.from({ length: 7 }, (_, i) => all.filter(q => dayKey(q.l.start) === dayKey(addDays(from, i))).reduce((a, q) => a + q.l.sec, 0)); labels = 'MTWTFSS'.split(''); }
+  else if (ST.mode === 'month') { const n = Math.round((to - from) / 864e5); vals = Array.from({ length: n }, (_, i) => all.filter(q => dayKey(q.l.start) === dayKey(addDays(from, i))).reduce((a, q) => a + q.l.sec, 0)); labels = vals.map((_, i) => (i === 0 || (i + 1) % 7 === 0) ? String(i + 1) : ''); }
+  else { vals = stTimeOfDay(inR); labels = ST_PARTS.map(p => p[0]); }
+  const sk = stStreaks(all), tod = stTimeOfDay(inR), todMax = Math.max(...tod), top = todMax ? tod.indexOf(todMax) : -1, dayTot = {};
+  inR.forEach(q => { const k = dayKey(q.l.start); dayTot[k] = (dayTot[k] || 0) + q.l.sec; });
+  const bk = Object.keys(dayTot).sort((a, b) => dayTot[b] - dayTot[a])[0], bestTxt = bk ? (() => { const [y, m, d] = bk.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + fmtDur(dayTot[bk]); })() : '–';
+  const favR = ['Favorite time', top >= 0 ? ST_PARTS[top][0] : '–'], strR = ['Longest Streak', `${sk.best} ${sk.best === 1 ? 'Day' : 'Days'}`], busR = ST.mode !== 'day' ? ['Busiest day', bestTxt] : ['Sessions', String(sum.sessions)];
+  const byP2 = {}; inR.filter(q => !q.l.kind || true).forEach(q => { const e = byP2[q.p.id] = byP2[q.p.id] || { name: q.p.name.replace(/\s*\(sample\)/, ''), sec: 0, rows: 0 }; e.sec += q.l.sec; e.rows += q.l.kind ? 0 : q.l.rows; });
+  let plist = Object.values(byP2).sort((a, b) => b.sec - a.sec); const KC = ['#4b1434', '#7c94f8', '#f7c9db'];
+  if (plist.length > 4) plist = [...plist.slice(0, 3), { name: 'Other', sec: plist.slice(3).reduce((a, e) => a + e.sec, 0), rows: plist.slice(3).reduce((a, e) => a + e.rows, 0) }];
+  plist = plist.map((e, i) => ({ ...e, col: e.name === 'Other' && i === 3 ? '#ed6c34' : (KC[i] || '#ed6c34') }));
+  // stitch rates, by stitch type and by how it's worked
+  const timed = inR.filter(q => !q.l.kind && q.l.src !== 'set' && q.l.rows > 0 && q.l.sec > 0 && q.s.sts > 0);
+  const rateBy = (keyOf, order, nameOf) => { const g = {}; timed.forEach(q => { const k = keyOf(q); if (!k) return; const e = g[k] = g[k] || { sec: 0, sts: 0 }; e.sec += q.l.sec; e.sts += q.l.rows * q.s.sts; }); return order.filter(k => g[k] && g[k].sts > 0).map(k => ({ name: nameOf(k), rate: g[k].sec / g[k].sts })); };
+  const kindRows = rateBy(q => q.s.kind && q.s.kind !== 'cast' ? q.s.kind : '', KINDS.map(k => k[0]), kindName).slice(0, 6);
+  const workRows = rateBy(q => q.s.work, ['round', 'flat', 'dpn', 'magic'], k => ({ round: 'In the round', flat: 'Flat', dpn: 'DPNs', magic: 'Magic loop' })[k]);
+  const hasAny = inR.length > 0, ft = '#4b1434';
 
-  // 3 — what you worked on
-  { const by = {}; inR.forEach(q => { const e = by[q.p.id] = by[q.p.id] || { p: q.p, sec: 0, rows: 0 }; e.sec += q.l.sec; e.rows += q.l.kind ? 0 : q.l.rows; });
-    const list = Object.values(by).sort((a, b) => b.sec - a.sec).slice(0, 5), tot = list.reduce((a, r) => a + r.sec, 0) || 1;
-    if (list.length) {
-      const [c, x] = mk('#f7c9db'); frame(x, list.length === 1 ? 'What you worked on' : 'Where the hours went', null);
-      let X = 100; const bw = W - 200;
-      list.forEach((r, i) => { const w = Math.max(6, r.sec / tot * bw); rr(x, X, 270, w - 4, 34, 17, PALETTE[i % PALETTE.length]); X += w; });
-      list.forEach((r, i) => {
-        const Y = 400 + i * 138, nm = r.p.name.replace(/\s*\(sample\)/, ''); x.fillStyle = PALETTE[i % PALETTE.length]; x.beginPath(); x.arc(116, Y + 22, 14, 0, 7); x.fill();
-        txt(x, nm.length > 22 ? nm.slice(0, 21) + '…' : nm, 150, Y + 36, 52, { font: SERIF, ls: -1 });
-        txt(x, fmtDur(r.sec), W - 100, Y + 36, 44, { align: 'right', ls: -1 });
-        txt(x, `${plural(r.rows, 'row')}`, 150, Y + 80, 28, { color: C.muted, weight: 400 });
-        txt(x, Math.round(r.sec / tot * 100) + '%', W - 100, Y + 80, 28, { color: C.muted, weight: 400, align: 'right' });
-      });
-      footer(x); out.push(c);
-    } }
+  // 2 — "When I knit this week": the days, with (on the story) what you knit as well
+  if (hasAny) {
+    const rows = [favR, strR, busR], plain = 'When I knit';
+    const [c, x] = mk('#f5bb49'); rr(x, 48, 48, W - 96, H - 96, 44, C.card, DASH); twoTone(x, plain, per, '#7c94f8', 88 + 102);
+    drawWhen(x, { vals, labels, rows }, 88); footer(x, H - 92, ft);
+    const [c2, x2] = mk('#f5bb49', 1920); rr(x2, 48, 48, W - 96, 1818, 44, C.card, DASH); twoTone(x2, plain, per, '#367272', 124 + 102);
+    const endY = drawWhen(x2, { vals, labels, rows: [favR, busR], noEnd: true }, 124);
+    if (plist.length) { const T2 = endY + 48; twoTone(x2, 'What I knit', per, '#367272', T2 + 102); drawKnit(x2, plist, T2); }
+    footer(x2, 1834, ft); c._story = c2; out.push(c);
+  }
 
-  // 4 — pace by stitch type (only when sections have a stitch type)
-  { const ks = kindSummary(inR.filter(q => !q.l.kind && q.l.src !== 'set')), rows = ks.rows.filter(g => g.k && g.k !== 'cast' && g.avg);
-    if (rows.length) {
-      const [c, x] = mk('#ab9e36'); frame(x, 'Pace by stitch', null);
-      const mx = Math.max(...rows.map(g => g.avg));
-      rows.slice(0, 5).forEach((g, i) => {
-        const Y = 290 + i * 150; txt(x, kindName(g.k), 100, Y + 40, 54, { font: SERIF, ls: -1 }); txt(x, fmtDur(g.avg) + '/row', W - 100, Y + 40, 44, { align: 'right', ls: -1 });
-        rr(x, 100, Y + 66, W - 200, 22, 11, 'rgba(34,36,51,.10)'); rr(x, 100, Y + 66, Math.max(24, (W - 200) * g.avg / mx), 22, 11, PALETTE[i % PALETTE.length]);
-        txt(x, `${fmtNum(g.rows)} rows${g.perSt ? ' · ' + g.perSt.toFixed(2) + ' s/st' : ''}`, 100, Y + 124, 28, { color: C.muted, weight: 400 });
-      });
-      footer(x); out.push(c);
-    } }
+  // 3 — "What I knit this week" (feed only: the story card folds it into card 2)
+  if (plist.length) {
+    const [c, x] = mk('#f7c9db'); rr(x, 48, 48, W - 96, H - 96, 44, C.card, DASH); twoTone(x, 'What I knit', per, '#367272', 88 + 102); drawKnit(x, plist, 88); footer(x, H - 92, ft); c._skipStory = true; out.push(c);
+  }
+
+  // 4 — "Pace by stitch type" (+ "Pace by method" on the story)
+  if (kindRows.length || workRows.length) {
+    const [c, x] = mk('#ab9e36'); rr(x, 48, 48, W - 96, H - 96, 44, C.card, DASH); twoTone(x, kindRows.length ? 'Pace by' : 'Pace by', kindRows.length ? 'stitch type' : 'method', '#ed6c34', 88 + 102);
+    drawPace(x, kindRows.length ? kindRows : workRows, 258); footer(x, H - 92, ft);
+    const [c2, x2] = mk('#ab9e36', 1920); rr(x2, 48, 48, W - 96, 1818, 44, C.card, DASH);
+    if (kindRows.length) { twoTone(x2, 'Pace by', 'stitch type', '#ed6c34', 124 + 102); drawPace(x2, kindRows, 294);
+      if (workRows.length) { const ry = 294 + (kindRows.length - 1) * 126 + 94 + 73; dashRule(x2, ry); twoTone(x2, 'Pace by', 'method', '#ed6c34', ry + 73 + 102); drawPace(x2, workRows, ry + 73 + 170); } }
+    else { twoTone(x2, 'Pace by', 'method', '#ed6c34', 124 + 102); drawPace(x2, workRows, 294); }
+    footer(x2, 1834, ft); c._story = c2; out.push(c);
+  }
   return out;
 }
 async function statsShareView() {

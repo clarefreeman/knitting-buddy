@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 153; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 155; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -129,12 +129,13 @@ function kindSummary(arr) {
 }
 // flat vs in the round: a second per-section setting. KW is the filter chosen on the breakdown cards.
 let KW = 'all';
-const WORK = [['flat', 'Flat'], ['round', 'In the round']];
+const WORK = [['flat', 'Flat'], ['round', 'In the round'], ['dpn', 'DPNs'], ['magic', 'Magic loop']];
+const WORKL = { flat: 'flat', round: 'in the round', dpn: 'on DPNs', magic: 'with magic loop' };
 function kindHTML(arr, hint) {
   const hasW = arr.some(x => x.s.work), all0 = arr;
   if (KW !== 'all') arr = arr.filter(x => x.s.work === KW);
   const seg = hasW ? `<div class="seg" style="margin-bottom:14px">${[['all', 'All'], ...WORK].map(([v, l]) => `<button class="${KW === v ? 'on' : ''}" data-kw="${v}">${l}</button>`).join('')}</div>` : '';
-  if (hasW && !arr.length) return seg + `<div class="label">Nothing logged ${KW === 'flat' ? 'flat' : 'in the round'} yet.</div>`;
+  if (hasW && !arr.length) return seg + `<div class="label">Nothing logged ${WORKL[KW] || KW} yet.</div>`;
   const ks = kindSummary(arr); if (!ks.all) return '';
   if (!ks.anySet) return seg + `<div class="label">${hint}</div>`;
   const mx = Math.max(1, ...ks.rows.map(g => g.avg));
@@ -206,7 +207,7 @@ function paceRates() {
     const s = q.sections.find(x => x.id === l.sid); if (!s || !s.sts || s.kind === 'cast') return;
     const st = l.rows * s.sts; add((s.kind || '') + '|' + (s.work || ''), l.sec, st); add((s.kind || '') + '|', l.sec, st); add('|' + (s.work || ''), l.sec, st); add('|', l.sec, st);
   }));
-  const MIN = 500, wl = { flat: 'flat', round: 'in the round' };
+  const MIN = 500, wl = WORKL;
   return s => {
     if (!s || !s.sts || s.kind === 'cast') return null;
     const tries = [[(s.kind || '') + '|' + (s.work || ''), [s.kind && kindName(s.kind).toLowerCase(), s.work && wl[s.work]].filter(Boolean).join(', ')], [(s.kind || '') + '|', s.kind && kindName(s.kind).toLowerCase()], ['|' + (s.work || ''), s.work && wl[s.work]], ['|', 'overall']];

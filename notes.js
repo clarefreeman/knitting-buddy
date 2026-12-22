@@ -13,7 +13,7 @@ function npSectionMeta(p, s) {
   if (s.sts) bits.push(`${s.sts} sts`);
   if (needle && parseFloat(needle.mm)) bits.push(`${needle.mm} mm${needle.type ? ' ' + needle.type.toLowerCase() : ''}`);
   if (s.kind) bits.push(kindName(s.kind));
-  if (s.work) bits.push(s.work === 'flat' ? 'flat' : 'in the round');
+  if (s.work) bits.push(WORKL[s.work] || s.work);
   return bits.join(' · ');
 }
 function npPart(p, s, pt) {
