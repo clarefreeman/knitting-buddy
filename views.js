@@ -133,9 +133,9 @@ function homeView() {
   const card = p => {
     const s = stats(p), cur = s.per.find(x => x.s.target && x.left > 0);
     return `<a class="card" href="#/p/${p.id}" style="display:block">
-      <div class="head-row"><div><h2>${esc(p.name)}</h2><div class="sub">${p.type && p.type !== 'sweater' ? esc(ptype(p).name) + ' · ' : ''}${cur ? esc(cur.s.name) + ' · ' : ''}${Math.round(s.pct * 100)}% of rows</div></div>${statusPill(p)}</div>
+      <div class="head-row"><div><h2>${esc(p.name)}</h2><div class="sub">${p.type && p.type !== 'sweater' ? esc(ptype(p).name) + ' · ' : ''}${cur ? esc(cur.s.name) + ' · ' : ''}${Math.round(s.wp * 100)}% done</div></div>${statusPill(p)}</div>
       <div class="trip"><div><b>${fmtDur(s.totalSec)}</b><span>Time</span></div><div><b>${fmtNum(s.totalRows)}</b><span>Rows</span></div><div><b>${s.avg ? fmtDur(s.avg) : '–'}</b><span>Avg row</span></div></div>
-      <div class="bar"><i style="width:${s.pct * 100}%"></i></div></a>`;
+      <div class="bar"><i style="width:${s.wp * 100}%"></i></div></a>`;
   };
   const archRow = p => { const s = stats(p); return `<a class="arc" href="#/p/${p.id}"><div><b>${esc(p.name)}</b><span class="label">${fmtDur(s.totalSec)} · ${fmtNum(s.totalRows)} rows</span></div>${statusPill(p)}</a>`; };
   const sorted = [...S.projects].sort((a, b) => statusRank(a) - statusRank(b));
@@ -177,7 +177,7 @@ function projectView(p) {
     const s = p.sections.find(x => x.id === l.sid);
     return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + BKINDS[l.kind].toLowerCase() + (l.bt ? ' (' + methodsOf(l.kind)[l.bt] + ')' : '') : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
   }).join('');
-  const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.round(st.pct * 100)}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
+  const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.min(99, Math.round(st.wp * 100))}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
   return `<a class="back" href="#/">‹ Projects</a>
     <header class="hd"><h1>${esc(p.name)}<button class="name-edit" data-act="edit-project" data-id="${p.id}" aria-label="Edit project"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button></h1></header>
     <label class="statusrow"><span class="label">Status</span><select class="statusel s-${projStatus(p)}" data-status="${p.id}" aria-label="Project status">${STATUSES.map(s => `<option value="${s[0]}" ${projStatus(p) === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></label>
@@ -202,7 +202,7 @@ function projectView(p) {
 
     <div class="card" id="pj-pace">
       <div class="head-row"><h2>Pace</h2>${pace}</div>
-      <div class="trip"><div><b>${leftStr}</b><span>Est. left</span></div><div><b>${projectedStr}</b><span>Projected total</span></div><div><b>${Math.round(st.pct * 100)}<small>%</small></b><span>Of rows</span></div></div>
+      <div class="trip"><div><b>${leftStr}</b><span>Est. left</span></div><div><b>${projectedStr}</b><span>Projected total</span></div><div><b>${st.pct < 1 ? Math.min(99, Math.round(st.wp * 100)) : 100}<small>%</small></b><span>Done</span></div></div>
       ${st.skipped.length && projStatus(p) !== 'finished' ? `<div class="label pace-note">Not in this estimate: ${st.skipped.map(esc).join(', ')} (no row count). <button class="linkbtn" data-act="edit-project" data-id="${p.id}">Add a time estimate</button></div>` : ''}
       ${st.prevUsed && st.prevP ? `<div class="label pace-note">Estimates lean on your previous knit (knit ${st.prevP.run || 1}) until this one has a few rows of its own.</div>` : ''}
       ${areaChart(pts, { id: 'pace' + p.id })}

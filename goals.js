@@ -71,13 +71,13 @@ function goalsCard(p, st) {
     let tag = '', mark = null;
     const useT = st.remaining > 0 && !st.missing, nd = Math.max(1, gKnitDays(fb, days)), per = left >= 0 ? (useT ? st.remaining / nd : rowsLeft / nd) : 0, avg = useT ? gAvgSecPerDay(p) : gAvgPerDay(p);
     if (left < 0) tag = '<span class="pill pink">Past due</span>';
-    else if (start && fb > start) { mark = Math.min(1, Math.max(0, (iToday() - start) / (fb - start))); tag = st.targetRows ? ((st.wpct || st.pct) >= mark - .03 ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>') : ''; }
+    else if (start && fb > start) { mark = Math.min(1, Math.max(0, (iToday() - start) / (fb - start))); tag = st.targetRows ? (st.wp >= mark - .03 ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>') : ''; }
     else if (per && avg) tag = avg >= per ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>';
     const when = left < 0 ? `${plural(-left, 'day')} past the date` : left === 0 ? 'Due today' : `${plural(left, 'day')} left`;
     out.push(`<button class="gblock" data-act="goal-edit" data-pid="${p.id}" data-tab="finish"><div class="ghead"><b>Finish by ${gDue(p.finishBy)}</b>${tag}</div>
       <div class="label">${when}${rowsLeft ? ` · ${st.remaining > 0 && !st.missing ? '≈ ' + fmtDur(st.remaining) + ' of knitting to go' : fmtNum(rowsLeft) + ' rows to go'}` : ''}</div>
-      ${st.targetRows ? gBar(st.wpct || st.pct, '#1e4641', mark) : ''}
-      ${st.targetRows ? `<div class="gsplit"><span>${Math.round((st.wpct || st.pct) * 100)}% done</span>${mark != null ? `<span class="gmark">pace line ${Math.round(mark * 100)}%</span>` : ''}</div>` : ''}
+      ${st.targetRows ? gBar(st.wp, '#1e4641', mark) : ''}
+      ${st.targetRows ? `<div class="gsplit"><span>${Math.round(st.wp * 100)}% done</span>${mark != null ? `<span class="gmark">pace line ${Math.round(mark * 100)}%</span>` : ''}</div>` : ''}
       ${per ? `<div class="gnote">Needs about <b>${useT ? fmtDur(per) : Math.ceil(per) + ' rows'} a ${gAllDays(days) ? 'day' : 'knitting day'}</b>.${avg ? ` You're averaging ${useT ? fmtDur(avg) : Math.round(avg)}.` : ''}</div>` : ''}${gPencil}</button>`);
   }
   // each week

@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 143; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 145; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,7 +17,7 @@ const BKINDS = { bs: 'Bind-off setup round', bo: 'Bind-off round', co: 'Cast-on'
 // a.bt is the bind-off method chosen for the session; a.fb remembers it for each flagged tap (log.bt)
 const BTYPES = { italian: 'Italian', jenny: "Jenny's", icelandic: 'Icelandic', pattern: 'In pattern', other: 'Other' };
 // cast-on methods (a.ct while knitting); a flagged row's method is stored in log.bt whichever kind it is
-const CTYPES = { italian: 'Italian', longtail: 'Long tail', german: 'German long tail', knitted: 'Knitted', cabled: 'Cabled', backward: 'Backward loop', other: 'Other' };
+const CTYPES = { italian: 'Italian', longtail: 'Long tail', german: 'German long tail', knitted: 'Knitted', cabled: 'Cabled', backward: 'Backward loop', pickup: 'Pick up stitches', other: 'Other' };
 const methodsOf = k => k === 'co' ? CTYPES : BTYPES;
 const tapRow = a => { a.taps.push(elapsed(a)); if (a.nk) { const i = a.taps.length - 1; (a.fl = a.fl || {})[i] = a.nk; (a.fb = a.fb || {})[i] = (a.nk === 'co' ? a.ct : a.bt) || ''; a.nk = ''; } };
 const untapRow = a => { if (a.fl) delete a.fl[a.taps.length - 1]; if (a.fb) delete a.fb[a.taps.length - 1]; a.taps.pop(); };
@@ -251,7 +251,7 @@ function stats(p) {
     if (!s.target) { if (s.estH > 0) { manual++; remaining += fin ? 0 : Math.max(0, s.estH * 3600 - sec[s.id]); } else if (prevT[s.prevId] && prevT[s.prevId].sec > 0 && s.kind !== 'cast') { manual++; remaining += fin ? 0 : Math.max(0, prevT[s.prevId].sec - sec[s.id]); if (!fin) prevUsed = true; } else if (s.kind !== 'cast' && !fin) skipped.push(s.name); }
     return { s, sec: sec[s.id], rows: rows[s.id], avg: avgS, left, est, basis, boEst: s.target ? ce.bo : 0, coEst: s.target ? ce.co : 0, boNote: ce.boNote, coNote: ce.coNote, pct: s.target ? (fin ? 1 : Math.min(1, rows[s.id] / s.target)) : 0, finished: fin };
   });
-  return { special, byType, byCast, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, wpct: workTotal ? workDone / workTotal : 0, projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
+  return { special, byType, byCast, totalSec, totalRows, avg, secPerStitch, per, remaining, targetRows, pct: targetRows ? doneCapped / targetRows : 0, wpct: workTotal ? workDone / workTotal : 0, wp: workTotal ? workDone / workTotal : (targetRows ? doneCapped / targetRows : 0), projected: totalSec + remaining, missing, manual, skipped, prevUsed, prevP };
 }
 function allTimePace() {
   let s = 0, st = 0;
