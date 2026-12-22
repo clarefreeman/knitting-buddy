@@ -18,13 +18,13 @@ function frame(x, title, tag) {
   txt(x, title, 100, 190, size + 4, { font: SERIF, weight: 500, ls: -3 });
   if (tag) { x.font = `500 28px ${SANS}`; x.letterSpacing = '0px'; const w = x.measureText(tag).width + 52; pill(x, tag, W - 100 - w, 110); }
 }
-function trip(x, items, Y) {
+function trip(x, items, Y, vc = C.ink, lc = C.muted) {
   const colW = (W - 200) / items.length;
   items.forEach((it, i) => {
     const X = 100 + i * colW + (i ? 36 : 0);
     if (i) { x.fillStyle = C.line; x.fillRect(100 + i * colW, Y - 10, 2, 120); }
-    txt(x, it[0], X, Y + 56, 62, { weight: 500, ls: -2 });
-    txt(x, it[1], X, Y + 104, 30, { color: C.muted, weight: 400 });
+    txt(x, it[0], X, Y + 56, 62, { weight: 500, ls: -2, color: vc });
+    txt(x, it[1], X, Y + 104, 30, { color: lc, weight: 400 });
   });
 }
 // the line at the foot of every card: your handle if you've typed one on the share page, else the app name
@@ -224,20 +224,53 @@ async function exportCard(i, share) {
 
 // ---------- Stats share cards: the day, week or month shown on the Stats tab ----------
 // "This week unraveled": drawn at feed size (1080 x 1350) or story size (1080 x 1920), where the card fills the screen and adds "where the hours went"
+// "December unraveled": the month at a glance, with a shaded calendar and the best day (story size adds the best-day box)
+function drawMonth(o) {
+  const story = o.story, h = story ? 1920 : H, [c, x] = mk(story ? '#ff6117' : '#4b1434', h), AUB = '#4b1434', OL = '#ab9e36', PINK = '#de76b9';
+  rr(x, 48, 48, W - 96, h - 96, 44, C.card, story ? '#f7c9db' : '#ed6c34');
+  const T = story ? 124 : 88, TB = T + 102, B = TB + 268; let size = 120, w1 = 0;
+  for (; ; size -= 4) { x.font = `400 ${size}px ${SERIF}`; x.letterSpacing = '-3px'; w1 = x.measureText(o.title + ' ').width; x.font = `italic 400 ${size}px ${SERIF}`; if (w1 + x.measureText('unraveled').width <= W - 200 || size <= 44) break; }
+  txt(x, o.title + ' ', 100, TB, size, { font: SERIF, ls: -3, color: AUB }); txt(x, 'unraveled', 100 + w1, TB, size, { font: SERIF, italic: true, color: C.blue, ls: -3 });
+  txt(x, fmtDur(o.sum.sec), 100, B, 230, { font: SERIF, ls: -6, color: AUB });
+  const lab = 'rgba(75,20,52,.8)';
+  trip(x, [[fmtNum(o.sum.rows), 'Rows'], [o.sum.sts ? fmtNum(o.sum.sts) : '–', 'Stitches'], [o.rate, 'Avg stitch rate']], B + 63, OL, lab);
+  trip(x, [[String(o.projects), o.projects === 1 ? 'Project' : 'Projects'], [String(o.finished), o.finished === 1 ? 'Finished object' : 'Finished objects'], [plural(o.sum.days, 'day'), 'Of knitting']], B + 199, OL, lab);
+  const ruleY = B + 349; x.save(); x.setLineDash([12, 12]); x.strokeStyle = '#d9cfc2'; x.lineWidth = 2; x.beginPath(); x.moveTo(100, ruleY); x.lineTo(W - 100, ruleY); x.stroke(); x.restore();
+  // calendar
+  const lead = (o.m0.getDay() + 6) % 7, n = o.days.length, rows = Math.ceil((lead + n) / 7), colW = 880 / 7;
+  const pitch = story ? (rows > 5 ? 96 : 115) : (rows > 5 ? 58 : 72), cell = story ? pitch - (rows > 5 ? 10 : 15) : pitch - 10, hd = ruleY + (story ? 61 : 55), r0 = ruleY + (story ? 148 : 100), mx = Math.max(1, ...o.days);
+  'MTWTFSS'.split('').forEach((ch, i) => txt(x, ch, 100 + colW * i + colW / 2, hd, story ? 26 : 22, { font: SERIF, italic: true, color: AUB, align: 'center' }));
+  for (let i = 0; i < n; i++) {
+    const idx = lead + i, cx = 100 + colW * (idx % 7) + colW / 2, cy = r0 + Math.floor(idx / 7) * pitch, sec = o.days[i], a = sec ? .25 + .75 * sec / mx : 0;
+    if (sec) rr(x, cx - cell / 2, cy - cell / 2, cell, cell, story ? 24 : 18, `rgba(222,118,185,${a.toFixed(2)})`);
+    txt(x, String(i + 1), cx, cy + (story ? 13 : 9), story ? 38 : 28, { color: sec && a < .55 ? 'rgba(75,20,52,.6)' : AUB, align: 'center' });
+  }
+  const bottom = r0 + (rows - 1) * pitch + cell / 2;
+  if (story && o.best) {
+    const Y = bottom + 49; rr(x, 99, Y, 882, 216, 20, '#f7c9db'); x.save(); x.strokeStyle = '#8d4829'; x.lineWidth = 2; x.beginPath(); x.roundRect(99, Y, 882, 216, 20); x.stroke(); x.restore();
+    txt(x, 'Best day of knitting', 141, Y + 69, 35, { font: SERIF, italic: true, color: 'rgba(75,20,52,.7)' });
+    const nm = fmtD(o.best.d, { weekday: 'long', month: 'long', day: 'numeric' }).replace(/(\d+)$/, v => v + ordinalSuffix(+v));
+    txt(x, nm, 141, Y + 130, 52, { font: SERIF, color: AUB }); txt(x, fmtDur(o.best.sec), 939, Y + 130, 44, { align: 'right', ls: -1, color: AUB });
+    txt(x, `${plural(o.best.rows, 'row')} • ${fmtNum(o.best.sts)} stitches`, 141, Y + 172, 28, { color: 'rgba(75,20,52,.7)', weight: 400 }); txt(x, plural(o.best.projects, 'project'), 939, Y + 172, 28, { color: 'rgba(75,20,52,.7)', weight: 400, align: 'right' });
+  }
+  footer(x, h - (story ? 107 : 92)); return [c, x];
+}
+const ordinalSuffix = n => (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10];
 function drawUnraveled(o) {
   const h = o.story ? 1920 : H, T = o.story ? 140 : 88, [c, x] = mk(o.story ? '#ff6117' : '#4b1434', h), I = '#d9cfc2';
   rr(x, 48, 48, W - 96, h - 96, 44, C.card, o.story ? '#f7c9db' : '#ed6c34');
-  let size = 120, w1 = 0;
+  let size = o.older ? 60 : 120, w1 = 0;
+  const TB = o.older ? 150 : T + 102, B = o.older ? 401 : T + 432;
   for (; ; size -= 4) { x.font = `400 ${size}px ${SERIF}`; x.letterSpacing = '-3px'; w1 = x.measureText(o.title + ' ').width; x.font = `italic 400 ${size}px ${SERIF}`; if (w1 + x.measureText('unraveled').width <= W - 200 || size <= 44) break; }
-  txt(x, o.title + ' ', 100, T + 102, size, { font: SERIF, ls: -3 }); txt(x, 'unraveled', 100 + w1, T + 102, size, { font: SERIF, italic: true, color: C.blue, ls: -3 });
-  txt(x, o.range, 100, T + 216, 46, { font: SERIF, italic: true, color: C.muted });
-  txt(x, fmtDur(o.sum.sec), 100, T + 432, 230, { font: SERIF, ls: -6 });
-  trip(x, [[fmtNum(o.sum.rows), 'Rows'], [o.sum.sts ? fmtNum(o.sum.sts) : '–', 'Stitches'], [o.rate, 'Avg stitch rate']], T + 495);
+  txt(x, o.title + ' ', 100, TB, size, { font: SERIF, ls: -3 }); txt(x, 'unraveled', 100 + w1, TB, size, { font: SERIF, italic: true, color: C.blue, ls: -3 });
+  if (!o.older) txt(x, o.range, 100, T + 216, 46, { font: SERIF, italic: true, color: C.muted });
+  txt(x, fmtDur(o.sum.sec), 100, B, 230, { font: SERIF, ls: -6 });
+  trip(x, [[fmtNum(o.sum.rows), 'Rows'], [o.sum.sts ? fmtNum(o.sum.sts) : '–', 'Stitches'], [o.rate, 'Avg stitch rate']], B + 63);
   const dash = Y => { x.save(); x.setLineDash([12, 12]); x.strokeStyle = I; x.lineWidth = 2; x.beginPath(); x.moveTo(100, Y); x.lineTo(W - 100, Y); x.stroke(); x.restore(); };
   const strand2 = (Y, items) => { const n = items.length, avail = 880 - 4 * (n - 1), tot = items.reduce((a, e) => a + e.sec, 0) || 1, ws = items.map(e => Math.max(34, e.sec / tot * avail)), k = avail / ws.reduce((a, b) => a + b, 0); let X = 100; items.forEach((e, i) => { rr(x, X, Y, ws[i] * k, 34, 17, e.col); X += ws[i] * k + 4; }); };
   const fit = (s, px, wmax, font) => { x.font = `${font} ${px}px ${SERIF}`; x.letterSpacing = '0px'; while (x.measureText(s).width > wmax && s.length > 3) s = s.slice(0, -2); return s; };
   const footBase = h - (o.story ? 107 : 92), listLimit = footBase - 44;
-  let Y = T + 648;
+  let Y = B + 216;
   if (o.media.length) {
     dash(Y); txt(x, 'Accompanied by...', 100, Y + 75, 46, { font: SERIF, italic: true, color: C.muted }); strand2(Y + 111, o.media);
     o.media.forEach((e, i) => { const top = Y + 174 + i * 80; x.fillStyle = e.col; x.beginPath(); x.arc(114, top + 26, 14, 0, 7); x.fill(); const nm = e.name.length > 38 ? fit(e.name, 52, 800, '400') + '…' : e.name; txt(x, nm, 148, top + 44, 52, { font: SERIF, ls: 0 }); });
@@ -272,8 +305,20 @@ async function buildStatsSlides() {
     media = media.map((e, i) => ({ ...e, col: e.other ? '#f5bb49' : MC[i % 3] })); if (none > 0 && titles.length) media.push({ name: 'Nothing', sec: none, col: '#367272' });
     const byP = {}; reg.forEach(q => { const e = byP[q.p.id] = byP[q.p.id] || { name: q.p.name.replace(/\s*\(sample\)/, ''), sec: 0, rows: 0 }; e.sec += q.l.sec; e.rows += q.l.rows; });
     const projects = Object.values(byP).sort((a, b) => b.sec - a.sec), PC = ['#4b1434', '#7c94f8', '#367272', '#f5bb49'];
-    const d = { title: title === 'Today' || title === 'This week' || title === 'This month' ? title : range, range, sum, rate: tst ? (tsec / tst).toFixed(2) + 's' : '–', media, projects: projects.map((e, i) => ({ ...e, col: PC[i % 4] })) };
-    const [c] = drawUnraveled({ ...d, story: false }); c._story = drawUnraveled({ ...d, story: true })[0]; out.push(c); }
+    const lastMon = addDays(mondayOf(Date.now()), -7), wkTitle = ST.mode === 'week' ? (+from === +mondayOf(Date.now()) ? 'This week' : +from === +lastMon ? 'Last week' : '') : '';
+    const shortD = (d, withMon) => { const m = fmtD(d, { month: 'short' }); return (m === 'May' ? m : m.replace(/\.$/, '') + '.') + ' ' + d.getDate(); };
+    const last = addDays(to, -1), older = ST.mode === 'week' && !wkTitle, olderT = shortD(from) + ' – ' + (from.getMonth() === last.getMonth() ? last.getDate() : shortD(last));
+    const d = { title: ST.mode === 'month' ? fmtD(from, { month: 'long' }) : wkTitle || (older ? olderT : title === 'Today' ? title : range), older, range, sum, rate: tst ? (tsec / tst).toFixed(2) + 's' : '–', media, projects: projects.map((e, i) => ({ ...e, col: PC[i % 4] })) };
+    let draw = drawUnraveled;
+    if (ST.mode === 'month') {
+      const nD = new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate(), days = Array(nD).fill(0), byDay = {};
+      inR.forEach(q => { const dt = new Date(q.l.start), i = dt.getDate() - 1; days[i] += q.l.sec; const e = byDay[i] = byDay[i] || { sec: 0, rows: 0, sts: 0, ps: new Set() }; e.sec += q.l.sec; if (!q.l.kind) { e.rows += q.l.rows; e.sts += q.s.sts ? q.l.rows * q.s.sts : 0; } e.ps.add(q.p.id); });
+      const bi = days.indexOf(Math.max(...days)), be = byDay[bi];
+      const ids = new Set(inR.map(q => q.p.id)), lastLog = {}; all.forEach(q => { lastLog[q.p.id] = Math.max(lastLog[q.p.id] || 0, q.l.start); });
+      const finished = [...ids].filter(id => { const pr = S.projects.find(z => z.id === id); return pr && projStatus(pr) === 'finished' && lastLog[id] >= +from && lastLog[id] < +to; }).length;
+      Object.assign(d, { m0: from, days, projects: ids.size, finished, best: be ? { d: addDays(from, bi), sec: be.sec, rows: be.rows, sts: Math.round(be.sts), projects: be.ps.size } : null }); draw = drawMonth;
+    }
+    const [c] = draw({ ...d, story: false }); c._story = draw({ ...d, story: true })[0]; out.push(c); }
 
   // 2 — when you knit
   { const [c, x] = mk('#f5bb49'); frame(x, 'When you knit', null);
