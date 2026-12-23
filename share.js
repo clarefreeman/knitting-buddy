@@ -11,13 +11,6 @@ function txt(x, s, X, Y, size, { font = SANS, weight = 500, color = C.ink, align
   x.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${font}`; x.fillStyle = color; x.textAlign = align; x.letterSpacing = ls + 'px'; x.fillText(s, X, Y);
 }
 function pill(x, s, X, Y) { x.font = `500 28px ${SANS}`; const w = x.measureText(s).width + 52; rr(x, X, Y, w, 56, 28, C.pill); txt(x, s, X + 26, Y + 38, 28, { color: C.pillInk }); return w; }
-function frame(x, title, tag) {
-  rr(x, 48, 48, W - 96, H - 96, 44, C.card, C.line);
-  let size = 120, avail = W - 200 - (tag ? 260 : 0);
-  do { x.font = `400 ${size}px ${SERIF}`; x.letterSpacing = '-3px'; size -= 4; } while (x.measureText(title).width > avail && size > 40);
-  txt(x, title, 100, 190, size + 4, { font: SERIF, weight: 500, ls: -3 });
-  if (tag) { x.font = `500 28px ${SANS}`; x.letterSpacing = '0px'; const w = x.measureText(tag).width + 52; pill(x, tag, W - 100 - w, 110); }
-}
 function trip(x, items, Y, vc = C.ink, lc = C.muted) {
   const colW = (W - 200) / items.length;
   items.forEach((it, i) => {
@@ -75,115 +68,207 @@ function insights(p) {
   };
 }
 
+// ---- Project cards: feed (1080 x 1350) and story (1080 x 1920) are drawn separately, from the same facts ----
+// Layout comes from the Figma "Share" frames: white card inset 52, radius 64, 64 of padding, so content runs x 116 → 964.
+const AU = '#4b1434', AU7 = 'rgba(75,20,52,.7)', L = 116, R = W - 116, CW = R - L, PAL = ['#7c94f8', '#367272', '#f5bb49', '#de76b9', '#ed6c34', '#4b1434', '#ab9e36', '#deddfa'];
+const card = (x, h) => rr(x, 52, 52, W - 104, h - 104, 64, C.card);
+const foot = (x, h, size = 28) => txt(x, shareFoot(), W / 2, h - 116 - size * .25, size, { color: AU7, align: 'center', weight: 500 });
+// largest size (down to `min`) at which one line of serif text fits `maxW`
+function fitSerif(x, s, size, ls, italic, maxW, min = 48) {
+  for (; size > min; size -= 4) { x.font = `${italic ? 'italic ' : ''}400 ${size}px ${SERIF}`; x.letterSpacing = ls + 'px'; if (x.measureText(s).width <= maxW) break; }
+  return size;
+}
+function clip(x, s, font, maxW) { x.font = font; if (x.measureText(s).width <= maxW) return s; while (s.length > 1 && x.measureText(s + '…').width > maxW) s = s.slice(0, -1); return s.trim() + '…'; }
+// big heading: serif, top at y = 116 (a line of serif sits .99 of its size below its top)
+function head(x, title, size = 128) { const s = fitSerif(x, title, size, -2, false, CW); txt(x, title, L, 116 + s * .99, s, { font: SERIF, ls: -2, color: AU }); }
+const SHARE_STATUS = { finished: 'Finished Object', progress: 'Work in progress', planned: 'Planned', hold: 'On hold', frogged: 'Frogged' };
+
+// "name unraveled", the time it took, and rows / stitches / days knit. The story adds a status pill and a photo.
+function drawTotal(o, H) {
+  const story = H > 1400, [c, x] = mk('#deddfa', H); card(x, H);
+  let top = 116;
+  if (story) {
+    x.font = `600 34px ${SANS}`; x.letterSpacing = '0px'; const w = x.measureText(o.status).width + 60;
+    rr(x, L, 116, w, 69, 35, '#ed6c34'); txt(x, o.status, L + 30, 163, 34, { weight: 600, color: C.bg }); top = 225;
+  }
+  const s = fitSerif(x, o.name, 120, -2, false, CW, 56), nm = clip(x, o.name, x.font, CW), b2 = top + 206.4;
+  txt(x, nm, L, b2 - .92 * s, s, { font: SERIF, ls: -2, color: AU }); txt(x, 'unraveled', L, b2, s, { font: SERIF, italic: true, ls: -2, color: '#de76b9' });
+  if (story) {
+    const Y = 493, h = 489;
+    x.save(); x.beginPath(); x.roundRect(L, Y, CW, h, 52); x.clip();
+    if (o.photo) { const k = Math.max(CW / o.photo.width, h / o.photo.height), w = o.photo.width * k, hh = o.photo.height * k; x.drawImage(o.photo, L + (CW - w) / 2, Y + (h - hh) / 2, w, hh); }
+    else { x.fillStyle = C.bg; x.fillRect(L, Y, CW, h); ball(x, 280, Y + 250, 130); strand(x, 360, Y + 190, 540, 130, C.blue); strand(x, 360, Y + 235, 540, 130, '#c7d2fc', 6); }
+    x.restore();
+  }
+  const sp = story ? 1093 : 435, nb = story ? 1378 : 753, ov = story ? 1502 : 882, sz = story ? 64 : 56;
+  txt(x, 'I spent', L, sp, 64, { font: SERIF, italic: true, ls: -1, color: AU7 });
+  let ns = story ? 300 : 330; for (; ns > 150; ns -= 6) { x.font = `400 ${ns}px ${SERIF}`; x.letterSpacing = '-4px'; if (x.measureText(o.time).width <= CW) break; }
+  txt(x, o.time, L, nb, ns, { font: SERIF, ls: -4, color: AU });
+  txt(x, `over ${o.days} of ${o.span} day${o.span === 1 ? '' : 's'}`, L, ov, sz, { font: SERIF, italic: true, ls: -1, color: AU7 });
+  const T = story ? 1602 : 1002, XS = [L, 411, 707];
+  o.stats.forEach((it, i) => {
+    let fs = 64; for (; fs > 40; fs -= 2) { x.font = `600 ${fs}px ${SANS}`; x.letterSpacing = '0px'; if (x.measureText(it[0]).width <= 245) break; }
+    txt(x, it[0], XS[i], T + 62, fs, { weight: 600, color: AU }); txt(x, it[1], XS[i], T + 113, 30, { color: AU7, weight: 400 });
+    if (i) { x.fillStyle = C.line; x.fillRect(i === 1 ? 373 : 669, T, 2, 90); }
+  });
+  story ? foot(x, H, 34) : foot(x, H); return c;
+}
+
+// "Where the hours went": a strand of the sections and a row for each (the feed fits five, the story eight; the rest fold into Other)
+function drawHours(o, H) {
+  const story = H > 1400, [c, x] = mk('#f7c9db', H); card(x, H); head(x, 'Where the hours went', 88);
+  const max = story ? 8 : 5, tot = o.list.reduce((a, r) => a + r.sec, 0) || 1; let list = o.list.map((r, i) => ({ ...r, col: PAL[i % PAL.length] }));
+  if (list.length > max) { const rest = list.slice(max - 1); list = [...list.slice(0, max - 1), { name: 'Other', sec: rest.reduce((a, r) => a + r.sec, 0), col: '#cfc8b8' }]; }
+  const avail = CW - 6 * (list.length - 1); let X = L;
+  list.forEach(r => { const w = Math.max(14, r.sec / tot * avail); rr(x, X, 266, w, 28, 14, r.col); X += w + 6; });
+  list.forEach((r, i) => {
+    const t = 330 + i * 159, d = fmtDur(r.sec);
+    x.fillStyle = r.col; x.beginPath(); x.arc(L + 13, t + 62, 13, 0, 7); x.fill();
+    x.font = `600 48px ${SANS}`; x.letterSpacing = '0px'; const tw = x.measureText(d).width;
+    txt(x, clip(x, r.name, `400 60px ${SERIF}`, R - tw - 40 - 162), 162, t + 82.4, 60, { font: SERIF, ls: -2, color: AU });
+    txt(x, d, R, t + 60.7, 48, { weight: 600, color: AU, align: 'right' });
+    txt(x, Math.round(r.sec / tot * 100) + '%', R, t + 102.2, 28, { color: AU7, weight: 400, align: 'right' });
+  });
+  foot(x, H); return c;
+}
+
+// "Your pace": the session-by-session line and five habits
+function drawPaceCard(o, H) {
+  const [c, x] = mk('#f5bb49', H); card(x, H); head(x, 'Your pace', 128);
+  const pts = o.pts;
+  if (pts.length > 1) {
+    const min = Math.min(...pts), max = Math.max(...pts), sp = max - min || 1, yT = 352, hL = 93, yB = 471;
+    const P = pts.map((v, i) => [L + i * CW / (pts.length - 1), yT + hL - (v - min) / sp * hL]);
+    const g = x.createLinearGradient(0, yT, 0, yB); g.addColorStop(0, 'rgba(124,148,248,.35)'); g.addColorStop(1, 'rgba(124,148,248,0)');
+    x.beginPath(); P.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.lineTo(R, yB); x.lineTo(L, yB); x.fillStyle = g; x.fill();
+    x.beginPath(); P.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.strokeStyle = C.blue; x.lineWidth = 6; x.lineJoin = 'round'; x.lineCap = 'round'; x.stroke();
+  }
+  o.rows.forEach((r, i) => {
+    const t = 507 + i * 135; x.fillStyle = C.line; x.fillRect(L, t + 97, CW, 2);
+    txt(x, r[0], L, t + 61, 34, { color: AU7, weight: 400 });
+    txt(x, clip(x, r[1], `400 56px ${SERIF}`, CW - 420), R, t + 67.4, 56, { font: SERIF, ls: -2, color: AU, align: 'right' });
+  });
+  foot(x, H); return c;
+}
+
+// "Plan vs. reality": your estimate against what it took
+function drawPlan(o, H) {
+  const [c, x] = mk('#7c94f8', H); card(x, H); head(x, 'Plan vs. reality', 128);
+  if (o.guess && o.actual) {
+    const mx = Math.max(o.guess, o.actual);
+    [[o.label, o.guess, 353, 490, 544, '#f7c9db', '#ed6c34'], [o.actLabel, o.actual, 643, 780, 834, '#f8f4ec', '#ab9e36']].forEach(b => {
+      txt(x, b[0], L, b[2], 36, { color: AU7, weight: 400 }); txt(x, fmtDur(b[1]), L, b[3], 110, { font: SERIF, ls: -2, color: AU });
+      rr(x, L, b[4], CW, 28, 14, b[5]); rr(x, L, b[4], Math.max(28, CW * b[1] / mx), 28, 14, b[6]);
+    });
+    const d = Math.round((o.actual / o.guess - 1) * 100); rr(x, L, 898, CW, 230, 36, '#f8f4ec');
+    txt(x, d === 0 ? 'Right on the money' : `${Math.abs(d)}% ${d > 0 ? 'longer' : 'faster'} than expected`, 152, 1005.3, 72, { font: SERIF, ls: -2, color: AU });
+    txt(x, d > 0 ? 'Knitting always takes a little longer than we think.' : 'You knit faster than you planned.', 152, 1079.6, 40, { font: SERIF, italic: true, ls: -1, color: AU7 });
+  } else txt(x, 'Log more rows to unlock this card.', L, 400, 44, { font: SERIF, color: AU });
+  foot(x, H); return c;
+}
+
+// "What it took": yarn and dates, only when details were filled in
+function drawTook(o, H) {
+  const [c, x] = mk('#cfe5e2', H); card(x, H); head(x, 'What it took', 128);
+  let Y = 350;
+  if (o.total) { txt(x, 'Yarn used', L, Y, 46, { font: SERIF, italic: true, color: AU7 }); txt(x, o.total, L, Y + 150, fitSerif(x, o.total, 150, -4, false, CW, 80), { font: SERIF, ls: -4, color: AU }); Y += 250; }
+  o.yarns.forEach(y => { rr(x, L, Y - 36, 18, 18, 9, y.col); x.font = `500 38px ${SANS}`; x.letterSpacing = '0px'; const aw = x.measureText(y.amt).width; txt(x, clip(x, y.name, `400 38px ${SERIF}`, R - aw - 30 - (L + 34)), L + 34, Y - 18, 38, { font: SERIF, color: AU }); txt(x, y.amt, R, Y - 18, 38, { align: 'right', color: AU }); Y += 74; });
+  Y = Math.max(Y + 30, 840);
+  o.rows.forEach((r, i) => { const yy = Y + i * 110; x.fillStyle = C.line; x.fillRect(L, yy - 40, CW, 2); txt(x, r[0], L, yy + 28, 34, { color: AU7, weight: 400 }); txt(x, r[1], R, yy + 28, 44, { font: SERIF, align: 'right', color: AU }); });
+  foot(x, H); return c;
+}
+
+// "Good company": what was on while you knit, only when sessions were paired with something. The top title, a strand of everything, then a row each
+function drawCompany(o, H) {
+  const [c, x] = mk('#e3d4f2', H); card(x, H); head(x, 'Good company', 128);
+  txt(x, 'Most time with', L, 360, 46, { font: SERIF, italic: true, color: AU7 });
+  x.font = `500 40px ${SANS}`; x.letterSpacing = '-1px'; const tw = x.measureText(o.topT).width, fs = fitSerif(x, o.nm, 84, -3, false, CW - tw - 30, 56);
+  txt(x, o.nm, L, 474, fs, { font: SERIF, ls: -3, color: o.cols[0] }); txt(x, o.topT, R, 474, 40, { ls: -1, color: AU, align: 'right' });
+  txt(x, o.sub, L, 544, 40, { font: SERIF, italic: true, color: AU7 });
+  const all = [{ sec: o.topSec }, ...o.more], tot = all.reduce((a, e) => a + e.sec, 0) || 1, avail = CW - 4 * (all.length - 1); let X = L;
+  all.forEach((e, i) => { const w = Math.max(20, e.sec / tot * avail); rr(x, X, 615, w, 34, 17, i ? o.more[i - 1].col : o.cols[0]); X += w + 4; });
+  o.more.forEach((e, i) => {
+    const Y = 700 + i * 92; x.fillStyle = e.col; x.beginPath(); x.arc(L + 16, Y + 14, 12, 0, 7); x.fill();
+    x.font = `500 40px ${SANS}`; x.letterSpacing = '-1px'; const room = R - x.measureText(e.t).width - 30 - (L + 50);
+    const nm = clip(x, e.name, `400 44px ${SERIF}`, room); txt(x, nm, L + 50, Y + 28, 44, { font: SERIF, ls: -1, color: AU });
+    if (e.author && nm === e.name) { x.font = `400 44px ${SERIF}`; x.letterSpacing = '-1px'; const nw = x.measureText(nm + ' ').width, ar = clip(x, 'by ' + e.author, `italic 400 44px ${SERIF}`, room - nw); if (nw < room) txt(x, ar, L + 50 + nw, Y + 28, 44, { font: SERIF, italic: true, ls: -1, color: 'rgba(75,20,52,.5)' }); }
+    txt(x, e.t, R, Y + 28, 40, { align: 'right', ls: -1, color: AU });
+  });
+  o.rows.forEach((r, i) => { const Y = 1130 + i * 110; x.fillStyle = C.line; x.fillRect(L, Y - 40, CW, 2); txt(x, r[0], L, Y + 28, 32, { color: AU7, weight: 400 }); txt(x, r[1], R, Y + 28, 44, { font: SERIF, align: 'right', color: AU }); });
+  foot(x, H); return c;
+}
+
+// the photo for the story card lives in IndexedDB beside the pattern files
+async function loadPhoto(pid) {
+  try { const r = await idb.get('photo:' + pid); return r && r.blob ? await createImageBitmap(r.blob) : null; } catch (e) { return null; }
+}
+async function savePhoto(pid, file) {
+  const bm = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+  c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); await idb.put('photo:' + pid, { blob, name: 'photo', type: 'img' });
+}
+
 async function buildSlides(p) {
-  try { await Promise.all([document.fonts.load(`400 80px 'Instrument Serif'`), document.fonts.load(`italic 400 40px 'Instrument Serif'`), document.fonts.load(`500 30px "Instrument Sans"`)]); } catch (e) {}
-  const I = insights(p), st = I.st, out = [];
-  const name = p.name.replace(/\s*\(sample\)/, '');
+  try { await Promise.all([document.fonts.load(`400 80px 'Instrument Serif'`), document.fonts.load(`italic 400 40px 'Instrument Serif'`), document.fonts.load(`500 30px "Instrument Sans"`), document.fonts.load(`600 30px "Instrument Sans"`)]); } catch (e) {}
+  const I = insights(p), st = I.st, out = [], photo = await loadPhoto(p.id);
+  const add = (draw, o) => { const c = draw(o, H); c._story = draw(o, 1920); out.push(c); };
 
   // 1 — total
-  { const [c, x] = mk('#deddfa'); frame(x, name, 'Unraveled');
-    txt(x, `Your ${ptype(p).noun} took`, 100, 330, 46, { font: SERIF, italic: true, color: C.muted });
-    txt(x, fmtDur(st.totalSec), 100, 520, 230, { font: SERIF, ls: -6 });
-    txt(x, `over ${I.span} day${I.span === 1 ? '' : 's'} · ${I.sessions} session${I.sessions === 1 ? '' : 's'}`, 100, 628, 46, { font: SERIF, italic: true, color: C.muted });
-    trip(x, [[fmtNum(st.totalRows), 'Rows'], [I.stitches ? fmtNum(I.stitches) : '–', 'Stitches'], [I.nDays, 'Days knit']], 700);
-    ball(x, 250, 1090, 130); strand(x, 330, 1030, 640, 130, C.blue); strand(x, 330, 1075, 640, 130, '#c7d2fc', 6);
-    footer(x); out.push(c); }
+  add(drawTotal, { name: p.name.replace(/\s*\(sample\)/, ''), photo, status: SHARE_STATUS[projStatus(p)] || 'Work in progress', time: fmtDur(st.totalSec), days: I.nDays, span: I.span, stats: [[fmtNum(st.totalRows), 'Rows'], [I.stitches ? fmtNum(I.stitches) : '–', 'Stitches'], [String(I.nDays), 'Days knit']] });
 
   // 2 — time by section
-  { const [c, x] = mk('#f7c9db'); frame(x, 'Where the hours went', null);
-    const top = [...st.per].filter(r => r.sec > 0).sort((a, b) => b.sec - a.sec).slice(0, 6);
-    const tot = top.reduce((a, r) => a + r.sec, 0) || 1;
-    // stacked strand
-    let X = 100; const bw = W - 200;
-    top.forEach((r, i) => { const w = Math.max(6, r.sec / tot * bw); rr(x, X, 270, w - 4, 34, 17, PALETTE[i % PALETTE.length]); X += w; });
-    top.forEach((r, i) => {
-      const Y = 400 + i * 138; x.fillStyle = PALETTE[i % PALETTE.length]; x.beginPath(); x.arc(116, Y + 22, 14, 0, 7); x.fill();
-      txt(x, r.s.name, 150, Y + 36, 52, { font: SERIF, ls: -1 });
-      txt(x, fmtDur(r.sec), W - 100, Y + 36, 44, { align: 'right', ls: -1 });
-      txt(x, `${r.rows} rows${r.avg ? ' · ' + fmtDur(r.avg) + '/row' : ''}`, 150, Y + 80, 28, { color: C.muted, weight: 400 });
-      txt(x, Math.round(r.sec / tot * 100) + '%', W - 100, Y + 80, 28, { color: C.muted, weight: 400, align: 'right' });
-    });
-    footer(x); out.push(c); }
+  add(drawHours, { list: [...st.per].filter(r => r.sec > 0).sort((a, b) => b.sec - a.sec).map(r => ({ name: r.s.name, sec: r.sec })) });
 
   // 3 — pace & habits
-  { const [c, x] = mk('#f5bb49'); frame(x, 'Your pace', null);
-    trip(x, [[st.avg ? fmtDur(st.avg) : '–', 'Avg row'], [I.fastest ? fmtDur(I.fastest) : '–', 'Fastest'], [I.slowest ? fmtDur(I.slowest) : '–', 'Slowest']], 270);
-    const pts = sessionPoints(p);
-    if (pts.length > 1) {
-      const min = Math.min(...pts), max = Math.max(...pts), sp = max - min || 1, X0 = 100, Y0 = 520, w = W - 200, h = 220;
-      const P = pts.map((v, i) => [X0 + i * w / (pts.length - 1), Y0 + h - (v - min) / sp * (h - 20) - 10]);
-      const g = x.createLinearGradient(0, Y0, 0, Y0 + h); g.addColorStop(0, 'rgba(124,148,248,.35)'); g.addColorStop(1, 'rgba(124,148,248,0)');
-      x.beginPath(); P.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.lineTo(X0 + w, Y0 + h); x.lineTo(X0, Y0 + h); x.fillStyle = g; x.fill();
-      x.beginPath(); P.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.strokeStyle = C.blue; x.lineWidth = 6; x.lineJoin = 'round'; x.stroke();
-      const l = P[P.length - 1]; x.beginPath(); x.arc(l[0], l[1], 12, 0, 7); x.fillStyle = C.blue; x.fill();
-      txt(x, 'seconds per row, session by session', 100, Y0 + h + 50, 36, { font: SERIF, italic: true, color: C.muted });
-    }
-    const rows = [['Favorite time', I.fav], ['Longest streak', I.streak + (I.streak === 1 ? ' day' : ' days')], ['Busiest day', I.busiest ? (() => { const [y, m, d] = I.busiest.key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + fmtDur(I.busiest.sec); })() : '–']];
-    rows.forEach((r, i) => { const Y = 880 + i * 120; x.fillStyle = C.line; x.fillRect(100, Y - 40, W - 200, 2); txt(x, r[0], 100, Y + 30, 34, { color: C.muted, weight: 400 }); txt(x, r[1], W - 100, Y + 30, 46, { font: SERIF, align: 'right' }); });
-    footer(x); out.push(c); }
+  { const rowsBy = {}; I.logs.forEach(l => { const s = p.sections.find(q => q.id === l.sid); if (s && s.kind && s.kind !== 'cast') rowsBy[s.kind] = (rowsBy[s.kind] || 0) + l.rows; });
+    const topK = Object.entries(rowsBy).sort((a, b) => b[1] - a[1])[0], longest = Math.max(0, ...I.logs.map(l => l.sec));
+    const best = I.busiest ? (() => { const [y, m, d] = I.busiest.key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }); })() : '–';
+    add(drawPaceCard, { pts: sessionPoints(p), rows: [['Average row', st.avg ? fmtDur(st.avg) : '–'], ['Average stitch', st.secPerStitch ? st.secPerStitch.toFixed(2) + 's' : '–'], ['Most used stitch pattern', topK ? kindName(topK[0]).toLowerCase() : '–'], ['Longest session', longest ? fmtDur(longest) : '–'], ['Best day', best]] }); }
 
   // 4 — vs estimate
-  { const [c, x] = mk('#7c94f8'); frame(x, 'Plan vs. reality', null);
-    const guess = p.estHours ? p.estHours * 3600 : I.early;
-    const label = p.estHours ? 'Your estimate' : 'Early-pace estimate';
-    const actual = st.pct >= 0.98 ? st.totalSec : st.projected;
-    const actLabel = st.pct >= 0.98 ? 'Actual' : 'Projected';
-    if (guess && actual) {
-      const mx = Math.max(guess, actual), bw = W - 200;
-      [[label, guess, C.line, C.ink], [actLabel, actual, C.blue, C.ink]].forEach((b, i) => {
-        const Y = 330 + i * 230; txt(x, b[0], 100, Y, 36, { color: C.muted, weight: 400 }); txt(x, fmtDur(b[1]), 100, Y + 100, 110, { font: SERIF, ls: -3 });
-        rr(x, 100, Y + 130, bw, 26, 13, '#efe9dc'); rr(x, 100, Y + 130, Math.max(30, bw * b[1] / mx), 26, 13, b[2] === C.line ? '#cfc8b8' : b[2]);
-      });
-      const d = Math.round((actual / guess - 1) * 100);
-      rr(x, 100, 860, W - 200, 150, 28, '#f3eee3');
-      txt(x, d === 0 ? 'Right on the money' : `${Math.abs(d)}% ${d > 0 ? 'longer' : 'faster'} than expected`, 140, 945, 50, { font: SERIF, ls: -1 });
-      txt(x, d > 0 ? 'Knitting always takes a little longer than we think.' : 'You knit faster than you planned.', 140, 988, 34, { font: SERIF, italic: true, color: C.muted });
-    } else txt(x, 'Log more rows to unlock this card.', 100, 400, 44, { font: SERIF });
-    if (st.totalRows) txt(x, `That's ${(st.totalRows / Math.max(1, I.nDays)).toFixed(1)} rows every day you knit.`, 100, 1120, 34, { color: C.muted, weight: 400 });
-    footer(x); out.push(c); }
+  { const done = st.pct >= 0.98;
+    add(drawPlan, { guess: p.estHours ? p.estHours * 3600 : I.early, actual: done ? st.totalSec : st.projected, label: p.estHours ? 'You estimated' : 'Early-pace estimate', actLabel: done ? 'It actually took' : 'Projected to take' }); }
+
   // 5 — materials & dates (only when details were filled in)
   if (typeof infoEnsure === 'function') {
     infoEnsure(p); const u = p.yarnUnit, tot = {}; let all = 0;
     p.sections.forEach(sc => Object.entries(sc.yarn || {}).forEach(([id, v]) => { const n = parseFloat(v) || 0; tot[id] = (tot[id] || 0) + n; all += n; }));
     const yarns = p.yarns.filter(y => tot[y.id] > 0 || y.name), start = infoStart(p), fin = ['finished'].includes(projStatus(p)) && p.logs.length ? new Date(Math.max(...p.logs.map(l => l.start))) : null, by = iDate(p.finishBy);
     const needles = [...new Set(p.needles.filter(n => parseFloat(n.mm)).map(n => n.mm + ' mm'))];
+    // amounts as "710 g / 1200 m": the other unit comes from grams and metres per skein; left out when a yarn can't be converted
+    const num = v => parseFloat(v) || 0, conv = (y, t) => { const sk = num(y.skein), mp = num(y.yds); let g = null, m = null; if (u === 'g') { g = t; if (sk && mp) m = t / sk * mp; } else if (u === 'm') { m = t; if (sk && mp) g = t / mp * sk; } else { m = t * .9144; if (sk && mp) g = m / mp * sk; } return { g, m: u === 'yd' ? t : m }; };
+    const lenU = u === 'yd' ? 'yd' : 'm', fmtA = (g, m) => [g != null && `${fmtNum(Math.round(g))} g`, m != null && `${fmtNum(Math.round(m))} ${lenU}`].filter(Boolean).join(' / ');
+    const used = p.yarns.filter(y => tot[y.id] > 0).map(y => conv(y, tot[y.id])), sumOf = k => used.length && used.every(c => c[k] != null) ? used.reduce((a, c) => a + c[k], 0) : null;
+    const total = all ? fmtA(sumOf('g'), sumOf('m')) || `${fmtNum(all)} ${u}` : '';
     if (all || yarns.length || needles.length || start || by) {
-      const [c, x] = mk('#cfe5e2'); frame(x, 'What it took', null);
-      let Y = 300;
-      if (all) { txt(x, 'Yarn used', 100, Y, 46, { font: SERIF, italic: true, color: C.muted }); txt(x, `${fmtNum(all)} ${u}`, 100, Y + 150, 150, { font: SERIF, ls: -4 }); Y += 250; }
-      yarns.slice(0, 4).forEach(y => { rr(x, 100, Y - 36, 18, 18, 9, PALETTE[p.yarns.indexOf(y) % PALETTE.length]); txt(x, (y.name || 'Yarn').slice(0, 26), 134, Y - 18, 38, { font: SERIF }); txt(x, `${fmtNum(tot[y.id] || 0)} ${u}`, W - 100, Y - 18, 38, { align: 'right' }); Y += 74; });
-      Y = Math.max(Y + 30, 820);
       const fd = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-      const rows = [needles.length ? ['Needles', needles.slice(0, 3).join(' · ')] : null, start ? ['Started', fd(start)] : null, fin ? ['Finished', fd(fin)] : by ? ['Finish by', fd(by)] : null].filter(Boolean);
-      rows.forEach((r, i) => { const yy = Y + i * 110; x.fillStyle = C.line; x.fillRect(100, yy - 40, W - 200, 2); txt(x, r[0], 100, yy + 28, 34, { color: C.muted, weight: 400 }); txt(x, r[1], W - 100, yy + 28, 44, { font: SERIF, align: 'right' }); });
-      footer(x); out.push(c);
+      add(drawTook, { total, yarns: yarns.slice(0, 4).map(y => ({ col: PAL[p.yarns.indexOf(y) % PAL.length], name: y.name || 'Yarn', amt: tot[y.id] > 0 ? (() => { const c = conv(y, tot[y.id]); return fmtA(c.g, c.m) || `${fmtNum(tot[y.id])} ${u}`; })() : '' })),
+        rows: [needles.length ? ['Needles', needles.slice(0, 3).join(' · ')] : null, start ? ['Started', fd(start)] : null, fin ? ['Finished', fd(fin)] : by ? ['Finish by', fd(by)] : null].filter(Boolean) });
     }
   }
   // 6 — what kept you company (only when sessions were paired with something)
   if (typeof mediaStats === 'function') {
     const arr = p.logs.filter(l => l.src !== 'set' && !l.kind).map(l => ({ l, s: p.sections.find(s => s.id === l.sid) })).filter(x => x.s), M = mediaStats(arr);
     if (M.items.length) {
-      const [c, x] = mk('#e3d4f2'); frame(x, 'Good company', null);
-      const top = M.items[0], nm = top.m.name.length > 28 ? top.m.name.slice(0, 27) + '…' : top.m.name, fs = nm.length > 18 ? 84 : nm.length > 11 ? 116 : 150;
-      txt(x, 'Most time with', 100, 330, 46, { font: SERIF, italic: true, color: C.muted });
-      txt(x, nm, 100, 330 + fs + 30, fs, { font: SERIF, ls: -3 });
-      txt(x, `${fmtDur(top.sec)} · ${top.sessions} session${top.sessions === 1 ? '' : 's'} · ${mediaTypeName(top.m.type).toLowerCase()}`, 100, 330 + fs + 100, 40, { font: SERIF, italic: true, color: C.muted });
-      M.items.slice(1, 4).forEach((e, i) => {
-        const Y = 720 + i * 92; x.fillStyle = PALETTE[(i + 1) % PALETTE.length]; x.beginPath(); x.arc(116, Y + 14, 12, 0, 7); x.fill();
-        txt(x, e.m.name.length > 24 ? e.m.name.slice(0, 23) + '…' : e.m.name, 150, Y + 28, 44, { font: SERIF, ls: -1 });
-        txt(x, fmtDur(e.sec), W - 100, Y + 28, 40, { align: 'right', ls: -1 });
-      });
-      const rows = [['Knitting with something on', M.tot ? Math.round(M.withSec / M.tot * 100) + '%' : '–'], M.fast ? ['Fastest with', (M.fast.m.name.length > 16 ? M.fast.m.name.slice(0, 15) + '…' : M.fast.m.name)] : ['Different titles', String(M.items.length)]];
-      rows.forEach((r, i) => { const Y = 1040 + i * 110; x.fillStyle = C.line; x.fillRect(100, Y - 40, W - 200, 2); txt(x, r[0], 100, Y + 28, 32, { color: C.muted, weight: 400 }); txt(x, r[1], W - 100, Y + 28, 44, { font: SERIF, align: 'right' }); });
-      footer(x); out.push(c);
+      const top = M.items[0], none = Math.max(0, M.tot - M.withSec), COL = ['#7c94f8', '#de76b9', '#367272', '#f5bb49'], slots = none > 0 ? 3 : 4;
+      let rest = M.items.slice(1).map(e => ({ name: e.m.name, author: e.m.type === 'book' ? e.m.author : '', sec: e.sec }));
+      if (rest.length > slots) rest = [...rest.slice(0, slots - 1), { name: 'Other', sec: rest.slice(slots - 1).reduce((a, e) => a + e.sec, 0) }];
+      rest = rest.map((e, i) => ({ ...e, col: e.name === 'Other' ? '#cfc8b8' : COL[i + 1], t: fmtDur(e.sec) })); if (none > 0) rest.push({ name: 'Nothing', sec: none, col: '#ed6c34', t: fmtDur(none) });
+      add(drawCompany, { nm: top.m.name, topT: fmtDur(top.sec), topSec: top.sec, cols: COL, more: rest,
+        sub: top.m.type === 'book' && top.m.author ? `${fmtDur(top.sec)} · by ${top.m.author}` : `${fmtDur(top.sec)} · ${top.sessions} session${top.sessions === 1 ? '' : 's'} · ${mediaTypeName(top.m.type).toLowerCase()}`,
+        rows: [M.fast ? ['Fastest with', M.fast.m.name.length > 16 ? M.fast.m.name.slice(0, 15) + '…' : M.fast.m.name] : ['Different titles', String(M.items.length)]] });
     }
   }
   return out;
 }
 
+const photoField = async p => {
+  const has = !!(await loadPhoto(p.id));
+  return `<div class="field" style="margin:0 0 14px"><span>Photo for the story card</span><div style="display:flex;gap:8px;align-items:center"><label class="btn sm" style="cursor:pointer">${has ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" hidden id="share-photo" data-pid="${p.id}"></label>${has ? '<button class="btn sm" id="share-photo-del" data-pid="' + p.id + '">Remove</button>' : ''}</div></div>`;
+};
+
 async function shareView(p) {
   const el = $('#app');
-  el.innerHTML = `<a class="back" href="#/p/${p.id}">‹ ${esc(p.name)}</a><header class="hd"><h1>Unraveled</h1></header>${footField()}<div class="slides" id="slides"><div class="label">Spinning up your cards…</div></div>`;
+  el.innerHTML = `<a class="back" href="#/p/${p.id}">‹ ${esc(p.name)}</a><header class="hd"><h1>Unraveled</h1></header>${footField()}${await photoField(p)}<div class="slides" id="slides"><div class="label">Spinning up your cards…</div></div>`;
   if (!p.logs.length) { $('#slides').innerHTML = '<div class="card empty"><h2>Nothing to unravel yet</h2><p>Log a few sessions first.</p></div>'; return; }
   const cards = await buildSlides(p); const box = $('#slides'); if (!box) return;
   box.innerHTML = ''; box._build = () => buildSlides(p);
@@ -211,6 +296,7 @@ document.addEventListener('click', e => {
 });
 const footField = () => `<label class="field" style="margin:0 0 14px"><span>Footer on the cards (your handle, say)</span><input id="share-foot" value="${esc(S.shareFoot || '')}" placeholder="Knitting Buddy" autocapitalize="off" autocomplete="off"></label>`;
 document.addEventListener('change', async e => {
+  if (e.target.id === 'share-photo') { const f = e.target.files[0]; if (!f) return; try { await savePhoto(e.target.dataset.pid, f); } catch (err) { alert('Could not read that photo.'); return; } const p = getProject(e.target.dataset.pid); if (p) shareView(p); return; }
   if (e.target.id !== 'share-foot') return;
   S.shareFoot = e.target.value.trim(); save(); const box = $('#slides'); if (!box || !box._build) return;
   box._base = await box._build(); const y = window.scrollY; showSlides(box); window.scrollTo(0, y);
@@ -416,3 +502,8 @@ async function statsShareView() {
   box.innerHTML = ''; box.dataset.name = 'knitting-stats'; box._build = buildStatsSlides;
   box._base = cards; showSlides(box);
 }
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('#share-photo-del'); if (!b) return;
+  await idb.del('photo:' + b.dataset.pid); const p = getProject(b.dataset.pid); if (p) shareView(p);
+});

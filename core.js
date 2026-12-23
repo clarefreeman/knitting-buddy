@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 166; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 168; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -323,7 +323,7 @@ function makeSample() {
   const first = Math.min(...p.logs.map(l => l.start)), ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   p.startDate = ymd(first); p.finishBy = ymd(Date.now() + 14 * 864e5);
   if (typeof mediaResolve === 'function') {
-    const m = [mediaResolve('The Great British Bake Off', 'watch'), mediaResolve('Pride and Prejudice', 'book'), mediaResolve('Lo-fi beats', 'music'), mediaResolve('Reply All', 'pod')];
+    const m = [mediaResolve('The Great British Bake Off', 'watch'), mediaResolve('Pride and Prejudice', 'book', 'Jane Austen'), mediaResolve('Lo-fi beats', 'music'), mediaResolve('Reply All', 'pod')];
     p.logs.forEach(l => { if (l.sid !== cast.id && Math.random() < .8) l.media = m[Math.floor(Math.random() * m.length)]; });
   }
   return p;

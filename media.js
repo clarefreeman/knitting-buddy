@@ -7,9 +7,9 @@ const mediaKey = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').
 const mediaAll = () => (S.media = S.media || []);
 const mediaById = id => id ? mediaAll().find(m => m.id === id) : null;
 const mediaFind = name => { const k = mediaKey(name); return k ? mediaAll().find(m => mediaKey(m.name) === k) || null : null; };
-function mediaResolve(name, type) {
+function mediaResolve(name, type, author) {
   name = String(name || '').trim().replace(/\s+/g, ' '); if (!mediaKey(name)) return '';
-  let m = mediaFind(name); if (!m) { m = { id: uid(), name, type: type || 'other' }; mediaAll().push(m); }
+  let m = mediaFind(name); if (!m) { m = { id: uid(), name, type: type || 'other' }; if (type === 'book' && author) m.author = String(author).trim().replace(/\s+/g, ' '); mediaAll().push(m); }
   return m.id;
 }
 function mediaRecent() {
@@ -25,13 +25,15 @@ function mediaField(selId) {
     <input id="m-name" list="m-list" autocomplete="off" placeholder="${rec.length ? 'Pick one below, or type a new title' : 'e.g. a show, podcast or album'}" value="${esc(sel ? sel.name : '')}">
     <datalist id="m-list">${mediaAll().map(m => `<option value="${esc(m.name)}">`).join('')}</datalist>
     ${rec.length ? `<div class="chips m-chips">${rec.map(m => `<button type="button" class="chip ${sel && sel.id === m.id ? 'on' : ''}" data-media-pick="${esc(m.name)}">${esc(m.name)}</button>`).join('')}</div>` : ''}
-    <div id="m-type" data-t="other" hidden><span class="label">New title — what kind?</span>${mediaTypeChips('')}</div></div>`;
+    <div id="m-type" data-t="other" hidden><span class="label">New title — what kind?</span>${mediaTypeChips('')}</div>
+    <label class="field" id="m-author-f" hidden><span>Author</span><input id="m-author" autocomplete="off" placeholder="e.g. Jane Austen"></label></div>`;
 }
-const mediaFromDialog = () => { const t = $('#m-type'); return mediaResolve(($('#m-name') || {}).value, t ? t.dataset.t : 'other'); };
+const mediaFromDialog = () => { const t = $('#m-type'); return mediaResolve(($('#m-name') || {}).value, t ? t.dataset.t : 'other', ($('#m-author') || {}).value); };
+const mediaAuthorVis = () => { const t = $('#m-type'), a = $('#m-author-f'); if (a && t) a.hidden = t.hidden || t.dataset.t !== 'book'; const e = $('#me-type'), b = $('#me-author-f'); if (e && b) b.hidden = e.dataset.t !== 'book'; };
 function mediaSync() {
   const i = $('#m-name'); if (!i) return;
   const v = i.value, known = mediaFind(v);
-  $('#m-type').hidden = !mediaKey(v) || !!known;
+  $('#m-type').hidden = !mediaKey(v) || !!known; mediaAuthorVis();
   document.querySelectorAll('[data-media-pick]').forEach(b => b.classList.toggle('on', !!known && mediaKey(b.dataset.mediaPick) === mediaKey(known.name)));
 }
 document.addEventListener('input', e => { if (e.target.id === 'm-name') mediaSync(); });
@@ -39,7 +41,7 @@ document.addEventListener('click', e => {
   const pk = e.target.closest('[data-media-pick]');
   if (pk) { const i = $('#m-name'), same = mediaKey(i.value) === mediaKey(pk.dataset.mediaPick); i.value = same ? '' : pk.dataset.mediaPick; mediaSync(); return; }
   const ty = e.target.closest('[data-media-type]');
-  if (ty) { const box = ty.closest('[data-t]'); if (box) { box.dataset.t = ty.dataset.mediaType; box.querySelectorAll('[data-media-type]').forEach(b => b.classList.toggle('on', b === ty)); } }
+  if (ty) { const box = ty.closest('[data-t]'); if (box) { box.dataset.t = ty.dataset.mediaType; box.querySelectorAll('[data-media-type]').forEach(b => b.classList.toggle('on', b === ty)); mediaAuthorVis(); } }
 });
 
 // ---------- numbers ----------
@@ -77,6 +79,7 @@ function mediaEditDialog(id) {
   openDialog(`<h2>Edit title</h2>
     <label class="field"><span>Name</span><input id="me-name" value="${esc(m.name)}"></label>
     <div class="field" id="me-type" data-t="${m.type || 'other'}"><span>Kind</span>${mediaTypeChips(m.type || 'other')}</div>
+    <label class="field" id="me-author-f" ${m.type === 'book' ? '' : 'hidden'}><span>Author</span><input id="me-author" value="${esc(m.author || '')}" placeholder="e.g. Jane Austen"></label>
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="media-save" data-id="${m.id}">Save</button></div>
     <button class="btn danger sm" style="margin-top:10px;width:100%" data-act="media-delete" data-id="${m.id}">Remove from all sessions</button>`);
 }
@@ -87,7 +90,7 @@ function mediaSave(id) {
   if (twin && twin.id !== m.id) {
     if (!confirm(`“${twin.name}” already exists. Merge these sessions into it?`)) return;
     mediaRelink(m.id, twin.id); S.media = mediaAll().filter(x => x.id !== m.id);
-  } else { m.name = name; m.type = $('#me-type').dataset.t; }
+  } else { m.name = name; m.type = $('#me-type').dataset.t; const au = ($('#me-author').value || '').trim().replace(/\s+/g, ' '); if (m.type === 'book' && au) m.author = au; else delete m.author; }
   save(); closeDialog(); render();
 }
 function mediaDelete(id) {
