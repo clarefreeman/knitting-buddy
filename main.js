@@ -161,4 +161,5 @@ document.addEventListener('click', e => {
 });
 render();
 
+document.addEventListener('click', e => { const b = e.target.closest('[data-bcf]'); if (!b) return; BCF = b.dataset.bcf; const y = scrollY; render(); scrollTo(0, y); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-kw]'); if (!b) return; KW = b.dataset.kw; const y = scrollY; render(); scrollTo(0, y); });

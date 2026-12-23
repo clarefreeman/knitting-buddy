@@ -238,12 +238,32 @@ function updateTimer() {
 setInterval(updateTimer, 500);
 
 // bind-off rounds get their own numbers; they never feed the row averages above
+let BCF = 'all'; // bind-off / cast-on card: which pill is picked (all · co · bo)
 function bindoffCard(p, st, extra = '') {
   const k = Object.keys(BKINDS).filter(x => st.special[x] && (st.special[x].rows || st.special[x].sec)); if (!k.length) return '';
-  return `<div class="eyebrow">Bind-off and cast-on</div><div class="card"><div class="kinds">${k.map(x => { const v = st.special[x]; return `<div class="kind"><div><b>${BKINDS[x]}s</b><span class="label">${x === 'co' ? plural(v.rows, 'cast-on') : plural(v.rows, 'round')} · ${fmtDur(v.sec)}</span></div><b>${v.rows ? fmtDur(v.sec / v.rows) + (x === 'co' ? '' : '/round') : '–'}</b></div>`; }).join('')}</div>
-    ${bindoffByType(st)}${extra}<div class="label" style="margin-top:10px">Kept out of your row counts and averages.</div></div>`;
+  const hasCo = k.includes('co'), hasBo = k.some(x => x !== 'co'), f = BCF === 'co' && hasCo ? 'co' : BCF === 'bo' && hasBo ? 'bo' : 'all';
+  const kinds = f === 'all' ? k : f === 'co' ? ['co'] : k.filter(x => x !== 'co');
+  const rate = v => v && v.st > 0 ? v.sec / v.st : 0, fmtR = r => r ? r.toFixed(2) + ' s/st' : '–';
+  const unit = x => x === 'co' ? 'cast-on' : 'round';
+  const tot = kinds.reduce((a, x) => ({ sec: a.sec + st.special[x].sec, st: a.st + (st.special[x].st || 0) }), { sec: 0, st: 0 });
+  const seg = hasCo && hasBo ? `<div class="seg kseg" style="margin-bottom:14px">${[['all', 'All'], ['co', 'Cast-on'], ['bo', 'Bind-off']].map(([v, l]) => `<button class="${f === v ? 'on' : ''}" data-bcf="${v}">${l}</button>`).join('')}</div>` : '';
+  const counts0 = [kinds.includes('co') ? plural(st.special.co.rows, 'cast-on') : '', ...kinds.filter(x => x !== 'co').length ? [plural(kinds.filter(x => x !== 'co').reduce((a, x) => a + st.special[x].rows, 0), 'round')] : []].filter(Boolean).join(' · ');
+  const counts = counts0 + (f === 'all' ? '' : ' · ' + fmtDur(tot.sec));
+  let rows = [];
+  if (f === 'all') rows = kinds.map(x => ({ n: BKINDS[x] + 's', l: `${plural(st.special[x].rows, unit(x))} · ${fmtDur(st.special[x].sec)}`, r: rate(st.special[x]) }));
+  else {
+    const data = f === 'co' ? st.byCast : st.byType, names = f === 'co' ? CTYPES : BTYPES, ks = Object.keys(data || {}).filter(b => b || Object.keys(data).length > 1);
+    rows = [...Object.keys(names), ''].filter(b => ks.includes(b)).map(b => {
+      const d = data[b], parts = f === 'co' ? [['Cast-on', 'co']] : [['Setup', 'bs'], ['Bind-off', 'bo']];
+      const lines = parts.filter(([, x]) => d[x]).map(([n, x]) => `${f === 'co' ? '' : n + ': '}${plural(d[x].rows, unit(x))} · ${rate(d[x]) ? fmtR(rate(d[x])) : fmtDur(d[x].sec)}`);
+      return { n: b ? names[b] : 'Method not set', l: lines, r: parts.reduce((a, [, x]) => a + rate(d[x]), 0) };
+    });
+  }
+  const mx = Math.max(0.0001, ...rows.map(r => r.r));
+  return `<div class="eyebrow">Bind-off and cast-on</div><div class="card">${seg}<div class="kinds"><div class="kind all"><div><b>Overall</b><span class="label">${counts}</span></div><b>${f === 'all' ? fmtDur(tot.sec) : fmtR(rate(tot))}</b></div>
+    ${rows.map(r => `<div class="kind"><div><b>${esc(r.n)}</b>${[].concat(r.l).map(t => `<span class="label">${t}</span>`).join('')}${r.r ? `<div class="bar" style="margin-top:6px"><i style="width:${r.r / mx * 100}%"></i></div>` : ''}</div><b>${fmtR(r.r)}</b></div>`).join('')}</div>
+    ${tot.st ? '' : '<div class="label" style="margin-top:10px">Add a stitch count to each section (Edit project) to see time per stitch.</div>'}${extra}<div class="label" style="margin-top:10px">Kept out of your row counts and averages.</div></div>`;
 }
-// the same rounds split by bind-off method: one block per method, with setup and bind-off rounds side by side
 function bindoffByType(st) {
   const blocks = [['By bind-off method', st.byType, BTYPES, [['Setup', 'bs'], ['Bind-off', 'bo']]], ['By cast-on method', st.byCast, CTYPES, [['Cast-on', 'co']]]];
   const line = (n, v) => v ? `<span class="label">${n}: ${plural(v.rows, n === 'Cast-on' ? 'cast-on' : 'round')} · ${v.rows ? fmtDur(v.sec / v.rows) + (n === 'Cast-on' ? ' each' : '/round') : fmtDur(v.sec)}</span>` : '';

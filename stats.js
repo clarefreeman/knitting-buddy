@@ -86,7 +86,7 @@ function statsView() {
   const kh = kindHTML(inR, 'Set a stitch type on your sections (Edit project → Sections) to see averages for ribbing, stockinette, colorwork and pattern work.');
   const kindsCard = kh ? `<div class="eyebrow">Average by stitch type</div><div class="card">${kh}</div>` : '';
   const mediaCard = mediaCardHTML(inR);
-  const castCard = bindoffCard(null, castTotals(inR.map(x => x.l)), castRatesHTML());
+  const castCard = bindoffCard(null, castTotals(inR.map(x => x.l), inR.map(x => x.s)), castRatesHTML());
   const cur = +from <= +nowD && +nowD < +to;
   return `<header class="hd"><h1>Stats</h1>${true ? '<a class="share-ic" href="#/stats/share" aria-label="Share these stats"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></a>' : ''}</header>
     <div class="seg wz-seg" style="margin-bottom:12px">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, l]) => `<button class="${ST.mode === v ? 'on' : ''}" data-st="mode" data-v="${v}">${l}</button>`).join('')}</div>

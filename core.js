@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 165; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 166; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -158,9 +158,9 @@ function methodRate(bt, cast) {
   return { bo: f('bo'), bs: f('bs'), co: f('co') };
 }
 // the same bind-off and cast-on totals for any list of log entries (the Stats page uses it for a day, week or month)
-function castTotals(logs) {
+function castTotals(logs, secs) {
   const special = {}, byType = {}, byCast = {};
-  logs.forEach(l => { if (!l.kind) return; const add = (o, k) => { const x = o[k] = o[k] || { sec: 0, rows: 0 }; x.sec += l.sec; x.rows += l.rows; return x; }; add(special, l.kind); const bk = l.kind === 'co' ? byCast : byType; add(bk[l.bt || ''] = bk[l.bt || ''] || {}, l.kind); });
+  logs.forEach((l, i) => { if (!l.kind) return; const n = secs && secs[i] ? (l.kind === 'co' ? coSts : boSts)(secs[i]) : 0; const add = (o, k) => { const x = o[k] = o[k] || { sec: 0, rows: 0, st: 0 }; x.sec += l.sec; x.rows += l.rows; x.st += l.rows * n; return x; }; add(special, l.kind); const bk = l.kind === 'co' ? byCast : byType; add(bk[l.bt || ''] = bk[l.bt || ''] || {}, l.kind); });
   return { special, byType, byCast };
 }
 // seconds per stitch for every method you have data for, across all projects: what the section estimates use
@@ -223,7 +223,7 @@ function stats(p) {
   let totalSec = 0, totalRows = 0, tS = 0, tR = 0; const special = {}, byType = {}, byCast = {}, castIds = new Set(p.sections.filter(s => s.kind === 'cast').map(s => s.id));
   p.logs.forEach(l => {
     if (!(l.sid in sec)) return;
-    if (l.kind) { sec[l.sid] += l.sec; totalSec += l.sec; const x = special[l.kind] = special[l.kind] || { sec: 0, rows: 0 }; x.sec += l.sec; x.rows += l.rows; const bk = l.kind === 'co' ? byCast : byType, y = bk[l.bt || ''] = bk[l.bt || ''] || {}, z = y[l.kind] = y[l.kind] || { sec: 0, rows: 0 }; z.sec += l.sec; z.rows += l.rows; return; } // bind-off rounds: time counts, rows and averages don't
+    if (l.kind) { sec[l.sid] += l.sec; totalSec += l.sec; const sc = p.sections.find(q => q.id === l.sid), nst = l.rows * ((l.kind === 'co' ? coSts : boSts)(sc) || 0), x = special[l.kind] = special[l.kind] || { sec: 0, rows: 0, st: 0 }; x.sec += l.sec; x.rows += l.rows; x.st += nst; const bk = l.kind === 'co' ? byCast : byType, y = bk[l.bt || ''] = bk[l.bt || ''] || {}, z = y[l.kind] = y[l.kind] || { sec: 0, rows: 0, st: 0 }; z.sec += l.sec; z.rows += l.rows; z.st += nst; return; } // bind-off rounds: time counts, rows and averages don't
     sec[l.sid] += l.sec; rows[l.sid] += l.rows; totalSec += l.sec; totalRows += l.rows;
     if (l.rows > 0 && l.sec > 0) { timedSec[l.sid] += l.sec; timedRows[l.sid] += l.rows; if (!castIds.has(l.sid)) { tS += l.sec; tR += l.rows; } }
   });
