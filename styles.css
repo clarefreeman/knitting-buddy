@@ -508,3 +508,28 @@ dialog .wp-sticky { background: #fff; }
 .tabs.wz button.savenow { color: var(--action); font-weight: 600; }
 .share-ic { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -4px -6px 0 0; border-radius: 50%; color: var(--ink); align-self: center; }
 .share-ic:active { background: rgba(0,0,0,.06); }
+
+/* v162 · colours from the Figma file: active-session buttons, stitch-type tabs, sections grid */
+.tapline { display: flex; gap: 10px; margin-bottom: 10px; }
+.tapline .tap { flex: 1; margin: 0; }
+.pausebtn { flex: 0 0 75px; border-radius: 20px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.pausebtn:active { filter: brightness(.94); }
+.btn.pill { border-radius: 99px; }
+.btn.stopbtn { border-radius: 99px; background: var(--olive); border-color: var(--olive); color: var(--black); }
+.kseg button.on { background: var(--aubergine); color: #fff; }
+.grid2 .bar { background: var(--lavender); }
+.grid2 .est, .grid2 .up { font-family: var(--sans); font-style: normal; font-weight: 500; font-size: 13px; color: var(--muted); }
+/* v163 · sections grid: charts sit at the bottom of each cell so neighbours line up */
+.grid2 > div { display: flex; flex-direction: column; }
+.grid2 > div > .chart { margin-top: auto; }
+
+/* v164 · session log show/hide */
+.sess-more { width: 100%; margin-top: 10px; }
+
+/* v165 · short rows / every Nth row steps: note line + pills (from the Figma file) */
+.pt b.ptt { display: block; }
+.pt .ptn { display: block; font: italic 400 15px/1.25 var(--serif, 'Instrument Serif', serif); color: var(--black); margin-top: 1px; }
+.pt.done .ptn { color: var(--muted); }
+.pt .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.pt .pl { font: 500 12px/1 var(--sans); color: #000; background: #f8f4ec; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+.pt .pl.row { background: #f7c9db; } .pt .pl.pass { background: #f5bb49; } .pt .pl.shape { background: #de76b9; color: #fff; }

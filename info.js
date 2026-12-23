@@ -185,6 +185,16 @@ function partsPanel(p, s, rowNow) {
     const tm = partTimes(pt), blk = partBlock(s, pt, x => partEst(p, s, x)), within = isCur && (tm > 1 || pt.type === 'every' || pt.type === 'short') && blk ? Math.min(tm, Math.floor(Math.max(0, rowNow - start) / blk) + 1) : 0;
     const what = pt.type === 'length' ? `Knit until ${pt.from === 'start' ? 'the section measures' : ''} ${pt.val} ${p.unit || 'cm'}`.replace('  ', ' ') : pt.type === 'every' ? `${+pt.val === 1 ? 'Every row' : 'Every ' + ordinal(pt.val) + ' row'} × ${tm}` : pt.type === 'again' ? `Repeat the step before × ${tm}` : pt.type === 'short' ? 'Short Rows' : tm > 1 ? `${plural(pt.val, 'row')} × ${tm}` : plural(pt.val, 'row'), rIn = within ? Math.max(0, rowNow - start) % blk + 1 : 0, extra = within ? (pt.type === 'short' ? ` · short row ${rIn} of ${blk}${rIn === blk ? ' · last one before the next pass' : ''}${tm > 1 ? ` · pass ${within} of ${tm}` : ''}` : pt.type === 'every' ? ` · ${within} of ${tm} · ${rIn === blk ? 'shape this row' : 'shape in ' + plural(blk - rIn + 1, 'row')}` : ` · pass ${within} of ${tm}, row ${rIn} of ${blk}`) : '', span = len ? `${len === 1 ? 'row ' + (start + 1) : 'rows ' + (start + 1) + '–' + end}${pt.type === 'length' && pt.actual == null ? ' (est.)' : ''}` : '';
     const btn = pt.type === 'length' && isCur ? `<button class="btn sm" data-act="part-done" data-sid="${s.id}" data-k="${k}" data-n="${Math.max(0, rowNow - start)}">Reached it</button>` : pt.actual != null && pt.type === 'length' ? `<button class="btn sm" data-act="part-undo" data-sid="${s.id}" data-k="${k}">Undo</button>` : '';
+    // short rows / shape every Nth row: title, the note under it, then pills (row of block · pass · rows)
+    const pill = (t, c) => `<span class="pl ${c}">${t}</span>`;
+    if (pt.type === 'short' || pt.type === 'every') {
+      const ttl = pt.type === 'short' ? 'Short rows' : +pt.val === 1 ? 'Every row' : 'Every ' + ordinal(pt.val) + ' row';
+      const pills = [within ? pill(`row ${rIn} of ${blk}`, pt.type === 'every' && rIn === blk ? 'shape' : 'row') : '',
+        pt.type === 'every' || tm > 1 ? pill(`pass ${within || (done ? tm : 0)} of ${tm}`, within ? 'pass' : '') : '',
+        len ? pill(span.replace('–', '-'), '') : '', pt.side && s.work === 'flat' ? pill('starts on ' + pt.side, '') : ''].join('');
+      const r2 = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b class="ptt">${ttl}</b>${pt.note ? `<em class="ptn">${esc(pt.note)}</em>` : ''}<span class="pills">${pills}</span></div></div>`;
+      start = end; return r2;
+    }
     const row = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b>${isCur && len > 1 && tm <= 1 && !['length', 'every', 'again', 'short'].includes(pt.type) ? `${Math.min(len, Math.max(0, rowNow - start) + 1)}/${len} rows` : what}</b>${pt.note ? ` · ${esc(pt.note)}` : ''}<span class="label">${span}${pt.side && s.work === 'flat' ? ` · starts on ${pt.side}` : ''}${extra}</span></div>${btn}</div>`;
     start = end; return row;
   }).join('');

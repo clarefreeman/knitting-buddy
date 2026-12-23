@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 161; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 165; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -134,7 +134,7 @@ const WORKL = { flat: 'flat', round: 'in the round', dpn: 'on DPNs', magic: 'wit
 function kindHTML(arr, hint) {
   const hasW = arr.some(x => x.s.work), all0 = arr;
   if (KW !== 'all') arr = arr.filter(x => x.s.work === KW);
-  const seg = hasW ? `<div class="seg" style="margin-bottom:14px">${[['all', 'All'], ...WORK].map(([v, l]) => `<button class="${KW === v ? 'on' : ''}" data-kw="${v}">${l}</button>`).join('')}</div>` : '';
+  const seg = hasW ? `<div class="seg kseg" style="margin-bottom:14px">${[['all', 'All'], ...WORK].map(([v, l]) => `<button class="${KW === v ? 'on' : ''}" data-kw="${v}">${l}</button>`).join('')}</div>` : '';
   if (hasW && !arr.length) return seg + `<div class="label">Nothing logged ${WORKL[KW] || KW} yet.</div>`;
   const ks = kindSummary(arr); if (!ks.all) return '';
   if (!ks.anySet) return seg + `<div class="label">${hint}</div>`;
@@ -273,11 +273,12 @@ function areaChart(vals, { w = 520, h = 120, color = '#7c94f8', dot = true, id =
     <path d="${line} L${last[0]} ${h} L${pts[0][0]} ${h}Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
     ${dot ? `<circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${color}"/>` : ''}</svg>`;
 }
-function spark(vals, color = '#367272') {
+function spark(vals, color = '#367272', fill = '') {
   if (vals.length < 2) return '<svg class="chart" viewBox="0 0 200 50" style="height:46px"></svg>';
   const w = 200, h = 50, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
   const pts = vals.map((v, i) => [4 + i * (w - 8) / (vals.length - 1), h - 6 - (v - min) / span * (h - 14)]);
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:46px"><path d="${pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  const ln = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:46px">${fill ? `<path d="${ln} L${pts[pts.length - 1][0]} ${h} L${pts[0][0]} ${h} Z" fill="${fill}"/>` : ''}<path d="${pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 // ---------- sample data ----------

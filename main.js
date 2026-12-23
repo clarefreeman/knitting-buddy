@@ -27,6 +27,7 @@ const actions = {
   close: closeDialog,
   'part-done': el => { const p = getProject(location.hash.split('/')[2]), s = p && p.sections.find(x => x.id === el.dataset.sid); if (!s) return; s.parts[+el.dataset.k].actual = +el.dataset.n; save(); render(); },
   'part-undo': el => { const p = getProject(location.hash.split('/')[2]), s = p && p.sections.find(x => x.id === el.dataset.sid); if (!s) return; delete s.parts[+el.dataset.k].actual; save(); render(); },
+  'sess-toggle': el => { SESS_OPEN[el.dataset.id] = !SESS_OPEN[el.dataset.id]; const y = window.scrollY; render(); window.scrollTo(0, y); },
   'toggle-archive': () => { S.archiveOpen = !S.archiveOpen; save(); render(); },
   'new-project': () => { WZ = null; location.hash = '#/setup/new'; },
   'edit-project': t => { WZ = null; location.hash = '#/setup/' + t.dataset.id; },

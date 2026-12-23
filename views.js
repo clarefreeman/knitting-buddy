@@ -154,6 +154,7 @@ function homeView() {
     <div class="appver">Knitting Buddy · version ${APP_VERSION}</div>`;
 }
 
+const SESS_OPEN = {}; // which projects have their whole session log showing (resets on reload)
 function projectView(p) {
   const st = stats(p), a = S.active && S.active.pid === p.id ? S.active : null;
   const cur = selectedSection(p), curS = p.sections.find(s => s.id === cur);
@@ -170,10 +171,11 @@ function projectView(p) {
     const chg = v.length > 1 ? Math.round((v[v.length - 1] / v[0] - 1) * -100) : null;
     return `<div><h3>${x.s.finished ? '✓ ' : ''}${esc(x.s.name)}</h3><div class="label">${x.s.finished ? 'Finished · ' : ''}${x.rows}${x.s.target ? ' / ' + x.s.target : ''} rows · ${fmtDur(x.sec)}</div>
       ${x.s.target ? `<div class="bar"><i style="width:${x.pct * 100}%"></i></div>` : ''}
-      ${x.s.target && !x.finished && x.est > 0 ? `<div class="label" style="margin-top:6px">≈ ${fmtDur(x.est)} left${x.coEst > 0 ? ` · incl. ${fmtDur(x.coEst)} cast-on` : ''}${x.boEst > 0 ? ` · incl. ${fmtDur(x.boEst)} bind-off` : ''}</div>${x.basis && x.left > 0 ? `<div class="label" style="margin-top:2px;font-size:13px">Rows estimated from ${esc(x.basis)}</div>` : ''}` : ''}${!x.finished && x.coNote ? `<div class="label" style="margin-top:4px">${esc(x.coNote)}</div>` : ''}${!x.finished && x.boNote ? `<div class="label" style="margin-top:4px">${esc(x.boNote)}</div>` : ''}
-      ${spark(v)}<div class="up">${x.avg ? fmtDur(x.avg) + '/row' : ''}${chg !== null ? ' · ' + (chg >= 0 ? 'Up ' : 'Down ') + Math.abs(chg) + '%' : ''}</div></div>`;
+      ${x.s.target && !x.finished && x.est > 0 ? `<div class="label est" style="margin-top:6px">≈ ${fmtDur(x.est)} left${x.coEst > 0 ? ` · incl. ${fmtDur(x.coEst)} cast-on` : ''}${x.boEst > 0 ? ` · incl. ${fmtDur(x.boEst)} bind-off` : ''}</div>${x.basis && x.left > 0 ? `<div class="label est" style="margin-top:2px">Rows estimated from ${esc(x.basis)}</div>` : ''}` : ''}${!x.finished && x.coNote ? `<div class="label est" style="margin-top:4px">${esc(x.coNote)}</div>` : ''}${!x.finished && x.boNote ? `<div class="label est" style="margin-top:4px">${esc(x.boNote)}</div>` : ''}
+      ${spark(v, '#ed6c34', '#f7c9db')}<div class="up">${x.avg ? fmtDur(x.avg) + '/row' : ''}${chg !== null ? ' · ' + (chg >= 0 ? 'Up ' : 'Down ') + Math.abs(chg) + '%' : ''}</div></div>`;
   }).join('');
-  const logs = [...p.logs].sort((m, n) => n.start - m.start).slice(0, 30).map(l => {
+  const allLogs = [...p.logs].sort((m, n) => n.start - m.start), SESS_SHOW = 5, sessOpen = !!SESS_OPEN[p.id];
+  const logs = allLogs.slice(0, sessOpen ? allLogs.length : SESS_SHOW).map(l => {
     const s = p.sections.find(x => x.id === l.sid);
     return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + BKINDS[l.kind].toLowerCase() + (l.bt ? ' (' + methodsOf(l.kind)[l.bt] + ')' : '') : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
   }).join('');
@@ -193,8 +195,8 @@ function projectView(p) {
       ${curS ? secPatternLinks(p, curS) : ''}
       ${curS ? `<button class="btn sm secfin ${curS.finished ? 'is' : ''}" data-act="sec-finish" data-pid="${p.id}" data-id="${curS.id}">${curS.finished ? `✓ ${esc(curS.name)} finished · Reopen` : `Mark ${esc(curS.name)} finished`}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
-      ${a ? rowKindHTML(a) : ''}<button class="tap" data-act="tap" ${other ? 'disabled' : ''}>${a ? 'Row done' : 'Start knitting'}</button>
-      ${a ? `<div class="btns"><button class="btn" data-act="toggle">${a.resumedAt ? 'Pause' : 'Resume'}</button><button class="btn" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn dark" data-act="finish">Finish</button></div>`
+      ${a ? rowKindHTML(a) : ''}${a ? `<div class="tapline"><button class="pausebtn" data-act="toggle" aria-label="${a.resumedAt ? 'Pause' : 'Resume'}">${a.resumedAt ? '<svg viewBox="0 0 12 15" width="14" height="18" aria-hidden="true"><rect x="0" y="0" width="4" height="15" rx="1" fill="currentColor"/><rect x="8" y="0" width="4" height="15" rx="1" fill="currentColor"/></svg>' : '<svg viewBox="0 0 12 15" width="14" height="18" aria-hidden="true"><path d="M1 1l10 6.5L1 14z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'}</button><button class="tap" data-act="tap" ${other ? 'disabled' : ''}>Row done</button></div>` : `<button class="tap" data-act="tap" ${other ? 'disabled' : ''}>Start knitting</button>`}
+      ${a ? `<div class="btns"><button class="btn pill" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn stopbtn" data-act="finish">Stop session</button></div>`
       : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
     </div>
 
@@ -222,7 +224,7 @@ function projectView(p) {
     <div class="card"><div class="grid2">${grid}</div></div>
 
     <div class="eyebrow" id="pj-sessions">Sessions</div>
-    <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}</div>
+    <div class="card">${logs || '<div class="label">Nothing logged yet.</div>'}${allLogs.length > SESS_SHOW ? `<button class="btn sm sess-more" data-act="sess-toggle" data-id="${p.id}">${sessOpen ? 'Show fewer' : `Show all ${allLogs.length} sessions`}</button>` : ''}</div>
     <div class="btns" style="margin-bottom:20px"><a class="btn dark" href="#/share/${p.id}">${ptype(p).noun[0].toUpperCase() + ptype(p).noun.slice(1)} unraveled</a><button class="btn" data-act="edit-project" data-id="${p.id}">Edit project</button></div>
     <div class="btns" style="margin:-8px 0 20px"><button class="btn" data-bk="export-project" data-id="${p.id}">Export this project</button></div>
     <div class="btns" style="margin-bottom:20px"><a class="btn" href="#/notes/${p.id}">Print notes</a><button class="btn" data-act="knit-again" data-id="${p.id}">Knit again</button></div>
