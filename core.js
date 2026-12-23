@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 158; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 161; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,7 +17,7 @@ const BKINDS = { bs: 'Bind-off setup round', bo: 'Bind-off round', co: 'Cast-on'
 // a.bt is the bind-off method chosen for the session; a.fb remembers it for each flagged tap (log.bt)
 const BTYPES = { italian: 'Italian', jenny: "Jenny's", icelandic: 'Icelandic', pattern: 'In pattern', other: 'Other' };
 // cast-on methods (a.ct while knitting); a flagged row's method is stored in log.bt whichever kind it is
-const CTYPES = { italian: 'Italian', longtail: 'Long tail', german: 'German long tail', knitted: 'Knitted', cabled: 'Cabled', backward: 'Backward loop', pickup: 'Pick up stitches', other: 'Other' };
+const CTYPES = { italian: 'Italian', longtail: 'Long tail', german: 'German long tail', knitted: 'Knitted', cabled: 'Cabled', backward: 'Backward loop', provisional: 'Provisional', pickup: 'Pick up stitches', other: 'Other' };
 const methodsOf = k => k === 'co' ? CTYPES : BTYPES;
 const tapRow = a => { a.taps.push(elapsed(a)); if (a.nk) { const i = a.taps.length - 1; (a.fl = a.fl || {})[i] = a.nk; (a.fb = a.fb || {})[i] = (a.nk === 'co' ? a.ct : a.bt) || ''; a.nk = ''; } };
 const untapRow = a => { if (a.fl) delete a.fl[a.taps.length - 1]; if (a.fb) delete a.fb[a.taps.length - 1]; a.taps.pop(); };
@@ -97,7 +97,7 @@ function partWhat(pt, unit, s) {
   if (pt.type === 'short') return `Short Rows (${plural(tot, 'row')})`;
   if (pt.type === 'every') return `${+v === 1 ? 'Every row' : 'Every ' + ordinal(v) + ' row'} × ${t} (${plural(tot, 'row')})`;
   if (pt.type === 'again') { const pr = partPrev(s, pt); return `Repeat the step before ×${t}${tot ? ` (${plural(tot, 'row')})` : ''}`; }
-  return `until ${v} ${unit || 'cm'}`;
+  return `until ${pt.from === 'start' ? 'the section measures ' : ''}${v} ${unit || 'cm'}`;
 }
 const ptype = p => PTYPES[(p && p.type) || 'sweater'] || PTYPES.other;
 

@@ -16,7 +16,7 @@ const wGauge = (d, s) => d.gauges.find(g => g.id === s.gid) || d.gauges[0];
 function wGval(d, g, k) { const a = d.basis === 'pre' ? 'pre' : 'post', b = a === 'pre' ? 'post' : 'pre'; return wNum(g[a][k]) || wNum(g[b][k]); }
 function wCalcRows(d, s) { const g = wGauge(d, s), gr = g && wGval(d, g, 'r'), len = wNum(s.length); return gr && len ? Math.round(len / wRef(d) * gr) : 0; }
 // a section can be a list of parts: "6 rows of ribbing, then knit until 12 cm"
-function wPartRows(d, s, pt) { if (pt.type !== 'length') return partCount(s, pt, x => wPartRows(d, s, x)); const g = wGauge(d, s), gr = g && wGval(d, g, 'r'); return gr && wNum(pt.val) ? Math.round(wNum(pt.val) / wRef(d) * gr) : 0; }
+function wPartRows(d, s, pt) { if (pt.type !== 'length') return partCount(s, pt, x => wPartRows(d, s, x)); const g = wGauge(d, s), gr = g && wGval(d, g, 'r'); if (!gr || !wNum(pt.val)) return 0; const tot = Math.round(wNum(pt.val) / wRef(d) * gr); if (pt.from !== 'start') return tot; const k = (s.parts || []).indexOf(pt); return Math.max(0, tot - (s.parts || []).slice(0, Math.max(0, k)).reduce((a, x) => a + wPartRows(d, s, x), 0)); }
 const wTarget = (d, s) => (s.mode === 'steps' ? (s.parts || []).reduce((a, pt) => a + wPartRows(d, s, pt), 0) : s.mode === 'length' ? wCalcRows(d, s) : Math.round(wNum(s.rows)));
 const wAvgSts = s => (s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? Math.round((wNum(s.stsA) + wNum(s.stsB)) / 2) : Math.round(wNum(s.sts)));
 
@@ -152,7 +152,7 @@ function wParts(d, s, i) {
       : pt.type === 'again' ? wf('Repeat it this many more times', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })
       : pt.type === 'short' ? `${wf('Short rows per pass (e.g. 2 = WS + RS)', `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('Passes in total', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })}`
       : pt.type === 'rows' ? `${wf('Rows in the block', `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('Times worked in total', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })}`
-      : wf(`Length (${u})`, `sections.${i}.parts.${k}.val`, pt.val, { num: true });
+      : wf(`Length (${u})`, `sections.${i}.parts.${k}.val`, pt.val, { num: true }) + `<div class="field" style="grid-column:1/-1"><span>Measured</span>${wSeg(`sections.${i}.parts.${k}.from`, pt.from || '', [['', 'Added to the rows before'], ['start', 'From the start of the section']])}</div>`;
     const ph = pt.type === 'short' ? 'e.g. GSR, knit until 6 sts past the previous turn' : pt.type === 'every' ? 'e.g. increase 1 st each end' : pt.type === 'again' ? 'e.g. rows 1–4 again' : pt.type === 'rows' ? 'e.g. rows 1–6' : 'e.g. until 12 cm';
     const side = s.work === 'flat' ? `<div class="field"><span>First row of this step is</span>${wSeg(`sections.${i}.parts.${k}.side`, pt.side || '', [['', 'Carry on'], ['RS', 'Right side'], ['WS', 'Wrong side']])}</div>` : '';
     return `<div class="wz-part"><div class="head-row" style="margin-bottom:6px"><b>${k + 1}. ${title(pt)}</b><button class="btn sm" data-w="rmpart" data-i="${i}" data-k="${k}" aria-label="Remove part">✕</button></div>
@@ -265,7 +265,7 @@ async function wizSave() {
     ...(oldSecs.find(o => o.id === s.id) || {}), // keep what the Details page stored (yarn used, needles)
     id: s.id, name: s.name.trim(), target: wTarget(d, s), sts: wAvgSts(s), mode: s.mode, rows: Math.round(wNum(s.rows)), length: wNum(s.length), gid: wGauge(d, s) ? wGauge(d, s).id : '',
     stsMode: s.stsMode, stsA: wNum(s.stsA), stsB: wNum(s.stsB), needleId: needleFor(s.needleMm), estH: wNum(s.estH) || 0, note: (s.note || '').trim(), kind: s.kind || '', work: s.work || '', ...(s.work === 'flat' && s.firstSide ? { firstSide: s.firstSide } : {}), bo: s.bo === '1', bt: s.bo === '1' ? (s.bt || '') : '', co: s.co === '1', ct: s.co === '1' ? (s.ct || '') : '',
-    parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '', ...(pt.side ? { side: pt.side } : {}), ...(pt.type !== 'length' && (partTimes(pt) > 1 || pt.type !== 'rows') ? { times: partTimes(pt) } : {}) })) : []
+    parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '', ...(pt.side ? { side: pt.side } : {}), ...(pt.type === 'length' && pt.from === 'start' ? { from: 'start' } : {}), ...(pt.type !== 'length' && (partTimes(pt) > 1 || pt.type !== 'rows') ? { times: partTimes(pt) } : {}) })) : []
   }));
   const yids = new Set(p.yarns.map(y => y.id)), nids = new Set(p.needles.map(n => n.id));
   p.sections.forEach(sc => { Object.keys(sc.yarn || {}).forEach(k => { if (!yids.has(k)) delete sc.yarn[k]; }); if (sc.needleId && !nids.has(sc.needleId)) sc.needleId = ''; });

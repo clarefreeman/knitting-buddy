@@ -22,7 +22,7 @@ function npPart(p, s, pt) {
   if (pt.type === 'short') return `short rows (${plural(fmtNum(tot), 'row')})` + n;
   if (pt.type === 'every') return `${+pt.val === 1 ? 'every row' : 'every ' + ordinal(pt.val) + ' row'}, ${t} ${t === 1 ? 'time' : 'times'} (${plural(fmtNum(tot), 'row')})` + n;
   if (pt.type === 'again') return `repeat the step before ${t} more ${t === 1 ? 'time' : 'times'} (${plural(fmtNum(tot), 'row')})` + n;
-  return `until ${pt.val} ${p.unit || 'cm'}` + n;
+  return `until ${pt.from === 'start' ? 'the section measures ' : ''}${pt.val} ${p.unit || 'cm'}` + n;
 }
 
 function notesView(p) {
