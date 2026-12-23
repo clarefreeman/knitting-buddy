@@ -36,10 +36,16 @@ function infoCompare(p) {
   if (pr && mr) { const diff = +(mr - pr).toFixed(1); out.push(!diff ? 'Your row gauge matches too.' : `Rows: ${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} per ${p.unit === 'in' ? 4 : 10} ${p.unit || 'cm'} than the pattern.`); }
   return out.join(' ');
 }
+// yarn used per yarn: the sum of the section amounts, unless a project total was typed for that yarn (it wins)
+function yarnUsed(p) {
+  const tot = {}; let all = 0;
+  p.sections.forEach(s => Object.entries(s.yarn || {}).forEach(([id, v]) => { tot[id] = (tot[id] || 0) + iNum(v); }));
+  p.yarns.forEach(y => { if (iNum(y.total) > 0) tot[y.id] = iNum(y.total); });
+  Object.values(tot).forEach(v => { all += v; }); return { tot, all };
+}
 // yarn used: per yarn and overall
 function infoTotals(p) {
-  const u = p.yarnUnit, tot = {}; let all = 0;
-  p.sections.forEach(s => Object.entries(s.yarn || {}).forEach(([id, v]) => { const n = iNum(v); tot[id] = (tot[id] || 0) + n; all += n; }));
+  const u = p.yarnUnit, { tot, all } = yarnUsed(p);
   const rows = p.yarns.map(y => {
     const t = tot[y.id] || 0, sk = u === 'g' && iNum(y.skein) ? t / iNum(y.skein) : u === 'm' && iNum(y.yds) ? t / iNum(y.yds) : 0;
     return `<div class="wz-sum"><div class="head-row" style="margin:0"><b>${esc(y.name || 'Yarn')}</b><b>${fmtNum(t)} ${u}</b></div>${sk ? `<span class="label">≈ ${sk.toFixed(1)} skeins</span>` : ''}</div>`;
@@ -86,7 +92,8 @@ function infoView(p) {
   const yarns = p.yarns.map((y, i) => `<div class="card wz-card">
     <div class="head-row"><input class="wz-title" data-ip="yarns.${i}.name" value="${esc(y.name)}" placeholder="Brand · colourway" aria-label="Yarn name"><button class="btn sm" data-in="rmyarn" data-i="${i}">Remove</button></div>
     ${yarnExtraHTML(p.yarns, i, 'data-ip', 'data-in')}
-    <div class="two">${iField('Grams per skein', `yarns.${i}.skein`, y.skein, { num: true })}${iField('Metres per skein', `yarns.${i}.yds`, y.yds, { num: true })}</div></div>`).join('');
+    <div class="two">${iField('Grams per skein', `yarns.${i}.skein`, y.skein, { num: true })}${iField('Metres per skein', `yarns.${i}.yds`, y.yds, { num: true })}</div>
+    ${iField(`Total used for the project (${u})`, `yarns.${i}.total`, y.total, { num: true, ph: 'optional' })}<div class="label" style="margin:-4px 0 4px">Didn't measure each section? Enter the project total here. It replaces the section amounts for this yarn.</div></div>`).join('');
   const needles = p.needles.map((n, i) => `<div class="card wz-card">
     <div class="head-row"><b style="font-size:17px">${n.mm ? n.mm + ' mm' : 'Needles'}</b><button class="btn sm" data-in="rmneedle" data-i="${i}">Remove</button></div>
     <div class="two">${iField('Size (mm)', `needles.${i}.mm`, n.mm, { num: true })}<label class="field"><span>Type</span><select data-ip="needles.${i}.type">${NEEDLE_TYPES.map(t => `<option ${n.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
@@ -114,7 +121,7 @@ function infoRender(p, keep = true) { const y = window.scrollY; $('#app').innerH
 // the short card on the project page
 function detailsCard(p) {
   infoEnsure(p); const st = infoStart(p), fb = iDate(p.finishBy), cd = infoCountdown(p), u = p.yarnUnit;
-  let all = 0; p.sections.forEach(s => Object.values(s.yarn || {}).forEach(v => { all += iNum(v); }));
+  const all = yarnUsed(p).all;
   const rows = [
     p.size ? ['Size', esc(p.size)] : null,
     st || fb ? ['Dates', `${st ? 'Started ' + iFmt(st) : ''}${st && fb ? ' · ' : ''}${fb ? 'Finish by ' + iFmt(fb) : ''}`] : null,

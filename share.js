@@ -231,7 +231,7 @@ async function buildSlides(p) {
   // 5 — materials & dates (only when details were filled in)
   if (typeof infoEnsure === 'function') {
     infoEnsure(p); const u = p.yarnUnit, tot = {}; let all = 0;
-    p.sections.forEach(sc => Object.entries(sc.yarn || {}).forEach(([id, v]) => { const n = parseFloat(v) || 0; tot[id] = (tot[id] || 0) + n; all += n; }));
+    { const yu = yarnUsed(p); Object.assign(tot, yu.tot); all = yu.all; }
     const yarns = p.yarns.filter(y => tot[y.id] > 0 || y.name), start = infoStart(p), fin = ['finished'].includes(projStatus(p)) && p.logs.length ? new Date(Math.max(...p.logs.map(l => l.start))) : null, by = iDate(p.finishBy);
     const needles = [...new Set(p.needles.filter(n => parseFloat(n.mm)).map(n => n.mm + ' mm'))];
     // amounts as "710 g / 1200 m": the other unit comes from grams and metres per skein; left out when a yarn can't be converted
