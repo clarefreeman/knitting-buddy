@@ -10,7 +10,7 @@ function npSectionMeta(p, s) {
   const needle = (p.needles || []).find(n => n.id === s.needleId), bits = [];
   if (s.target) bits.push(`${fmtNum(s.target)} rows`);
   else if (s.mode === 'length' && s.length) bits.push(`${s.length} ${p.unit || 'cm'}`);
-  if (s.sts) bits.push(`${s.sts} sts`);
+  if (s.sts) bits.push(`${Math.round(s.sts)} sts`);
   if (needle && parseFloat(needle.mm)) bits.push(`${needle.mm} mm${needle.type ? ' ' + needle.type.toLowerCase() : ''}`);
   if (s.kind) bits.push(kindName(s.kind));
   if (s.work) bits.push(WORKL[s.work] || s.work);

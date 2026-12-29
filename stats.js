@@ -28,7 +28,7 @@ function stAllLogs() {
 }
 const stSum = arr => {
   const days = new Set(arr.map(x => dayKey(x.l.start)));
-  const sec = arr.reduce((a, x) => a + x.l.sec, 0), rows = arr.reduce((a, x) => a + (x.l.kind ? 0 : x.l.rows), 0), sts = arr.reduce((a, x) => a + (x.l.kind ? 0 : x.l.rows) * (x.s.sts || 0), 0);
+  const sec = arr.reduce((a, x) => a + x.l.sec, 0), rows = arr.reduce((a, x) => a + (x.l.kind ? 0 : x.l.rows), 0), sts = arr.reduce((a, x) => a + lsts(x.s, x.l), 0);
   const timed = arr.filter(x => x.l.rows > 0 && x.l.sec > 0 && !x.l.kind && x.s.kind !== 'cast'), tr = timed.reduce((a, x) => a + x.l.rows, 0), ts = timed.reduce((a, x) => a + x.l.sec, 0);
   return { sec, rows, sts, days: days.size, sessions: arr.length, avg: tr ? ts / tr : 0 };
 };
@@ -82,7 +82,7 @@ function statsView() {
   const projects = plist.length ? `<div class="eyebrow">By project</div><div class="card">${plist.map(x => `<a class="arc st-p" href="#/p/${x.p.id}"><div style="min-width:0;flex:1"><b>${esc(x.p.name)}</b><span class="label">${fmtDur(x.sec)} · ${fmtNum(x.rows)} rows</span><div class="bar" style="margin-top:6px"><i style="width:${x.sec / pmax * 100}%"></i></div></div>${statusPill(x.p)}</a>`).join('')}</div>` : '';
   // --- entries
   const entries = [...inR].sort((a, b) => b.l.start - a.l.start).slice(0, 40);
-  const list = entries.length ? `<div class="eyebrow">Entries</div><div class="card">${entries.map(x => `<a class="arc" href="#/p/${x.p.id}"><div><b>${esc(x.p.name)} · ${esc(x.s.name)}</b><span class="label">${fmtD(new Date(x.l.start), { weekday: 'short', month: 'short', day: 'numeric' })} · ${x.l.rows} rows${x.l.rows && x.l.sec ? ' · ' + fmtDur(x.l.sec / x.l.rows) + '/row' : ''}${x.l.kind ? ' · ' + BKINDS[x.l.kind].toLowerCase() + (x.l.bt ? ' (' + methodsOf(x.l.kind)[x.l.bt] + ')' : '') : ''}${mediaById(x.l.media) ? ' · ' + esc(mediaById(x.l.media).name) : ''}</span></div><b style="white-space:nowrap">${fmtDur(x.l.sec)}</b></a>`).join('')}</div>` : `<div class="card empty" style="padding:26px">Nothing logged ${ST.mode === 'day' ? 'on this day' : ST.mode === 'week' ? 'this week' : 'this month'}.</div>`;
+  const list = entries.length ? `<div class="eyebrow">Entries</div><div class="card">${entries.map(x => `<a class="arc" href="#/p/${x.p.id}"><div><b>${esc(x.p.name)} · ${esc(x.s.name)}</b><span class="label">${fmtD(new Date(x.l.start), { weekday: 'short', month: 'short', day: 'numeric' })} ${x.l.kind === 'we' ? '' : ` · ${x.l.rows} rows`}${x.l.rows && x.l.sec && x.l.kind !== 'we' ? ' · ' + fmtDur(x.l.sec / x.l.rows) + '/row' : ''}${x.l.kind ? ' · ' + KLABEL[x.l.kind].toLowerCase() + (x.l.bt ? ' (' + methodsOf(x.l.kind)[x.l.bt] + ')' : '') : ''}${mediaById(x.l.media) ? ' · ' + esc(mediaById(x.l.media).name) : ''}</span></div><b style="white-space:nowrap">${fmtDur(x.l.sec)}</b></a>`).join('')}</div>` : `<div class="card empty" style="padding:26px">Nothing logged ${ST.mode === 'day' ? 'on this day' : ST.mode === 'week' ? 'this week' : 'this month'}.</div>`;
   const kh = kindHTML(inR, 'Set a stitch type on your sections (Edit project → Sections) to see averages for ribbing, stockinette, colorwork and pattern work.');
   const kindsCard = kh ? `<div class="eyebrow">Average by stitch type</div><div class="card">${kh}</div>` : '';
   const mediaCard = mediaCardHTML(inR);

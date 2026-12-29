@@ -53,7 +53,7 @@ function mediaStats(arr) {
     const e = g[m.id] = g[m.id] || { m, sec: 0, rows: 0, sessions: 0, ts: 0, tr: 0, tst: 0, ex: 0, tsx: 0 };
     e.sec += x.l.sec; e.rows += x.l.rows; e.sessions++; withSec += x.l.sec;
     // pace is per stitch, since rows vary so much: only entries whose section has a stitch count are timed, and each is also compared with what that kind of knitting usually takes you
-    if (x.l.rows > 0 && x.l.sec > 0 && x.s.kind !== 'cast' && x.s.sts) { const st = x.l.rows * x.s.sts, r = rateOf(x.s); e.ts += x.l.sec; e.tst += st; e.tr += x.l.rows; if (r) { e.ex += st * r.rate; e.tsx += x.l.sec; } }
+    if (x.l.rows > 0 && x.l.sec > 0 && x.s.kind !== 'cast' && x.s.sts) { const st = lsts(x.s, x.l), r = rateOf(x.s); e.ts += x.l.sec; e.tst += st; e.tr += x.l.rows; if (r) { e.ex += st * r.rate; e.tsx += x.l.sec; } }
   });
   const items = Object.values(g).map(e => ({ ...e, rate: e.tst ? e.ts / e.tst : 0, vs: e.ex ? e.tsx / e.ex : 0 })).sort((a, b) => b.sec - a.sec);
   const byType = {}; items.forEach(e => { byType[e.m.type || 'other'] = (byType[e.m.type || 'other'] || 0) + e.sec; });

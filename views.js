@@ -7,6 +7,7 @@ async function keepAwake(on) {
     else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) {}
 }
+function startWeave(pid, sid) { S.active = { pid, sid, start: Date.now(), acc: 0, resumedAt: Date.now(), taps: [], we: true }; bumpStatus(getProject(pid)); save(); keepAwake(true); }
 function startSession(pid, sid) {
   S.active = { pid, sid, start: Date.now(), acc: 0, resumedAt: Date.now(), taps: [] };
   bumpStatus(getProject(pid));
@@ -43,7 +44,7 @@ function finishDialog() {
   const sp = Object.entries(cnt).map(([k, v]) => { const m = Object.keys(v.bt).map(b => methodsOf(k)[b]).join(', '); return `${v.n} ${BKINDS[k].toLowerCase()}${v.n === 1 ? '' : 's'}${m ? ' (' + m + ')' : ''}`; });
   openDialog(`<h2>Finish session</h2>
     <p class="label" style="margin-bottom:14px">${esc(s ? s.name : 'Section')} · ${fmtDur(sec)}</p>
-    <label class="field"><span>${sp.length ? 'Regular rows' : 'Rows knitted'}</span><input id="f-rows" type="number" min="0" value="${plainTaps(a)}"></label>
+    ${a.we ? '<p class="label" style="margin:-6px 0 14px">Weaving in ends: counts towards your time, not your rows.</p>' : `<label class="field"><span>${sp.length ? 'Regular rows' : 'Rows knitted'}</span><input id="f-rows" type="number" min="0" value="${plainTaps(a)}"></label>`}
     ${sp.length ? `<div class="wz-hint" style="margin:-6px 0 14px">Also logged, kept separate: ${sp.join(' and ')}.</div>` : ''}
     ${mediaField(a.media)}
     <div class="btns"><button class="btn" data-act="close">Keep going</button><button class="btn dark" data-act="finish-save">Save session</button></div>
@@ -52,6 +53,7 @@ function finishDialog() {
 function saveActive(rowsOverride, media) {
   const a = S.active; if (!a) return;
   const p = getProject(a.pid); const sec = Math.round(elapsed(a));
+  if (a.we) { if (sec > 0) p.logs.push({ id: uid(), sid: a.sid, start: a.start, sec, rows: 0, src: 'timer', kind: 'we', ...(media ? { media } : {}) }); S.active = null; save(); keepAwake(false); return; }
   const fl = a.fl || {}, all = a.taps.map((t, i) => Math.round(t - (a.taps[i - 1] || 0))), sp = {};
   Object.keys(fl).forEach(i => { if (+i < a.taps.length) { const bt = (a.fb || {})[i] || '', k = fl[i] + '|' + bt, x = sp[k] = sp[k] || { sec: 0, rows: 0 }; x.sec += all[i]; x.rows++; } });
   const nSp = Object.values(sp).reduce((n, x) => n + x.rows, 0), secSp = Object.values(sp).reduce((n, x) => n + x.sec, 0);
@@ -115,7 +117,7 @@ function logDialog(p, logId) {
     <label class="field"><span>When</span><input id="l-when" type="datetime-local" value="${dt.toISOString().slice(0, 16)}"></label>
     <div class="two"><label class="field"><span>Minutes</span><input id="l-min" type="number" min="0" step="1" value="${l ? Math.round(l.sec / 60) : ''}"></label>
     <label class="field"><span>Rows</span><input id="l-rows" type="number" min="0" value="${l ? l.rows : ''}"></label></div>
-    <label class="field"><span>Counts as</span><select id="l-kind"><option value="">Regular rows</option>${Object.entries(BKINDS).map(([k, n]) => `<option value="${k}" ${l && l.kind === k ? 'selected' : ''}>${n}s (own stats)</option>`).join('')}</select></label>
+    <label class="field"><span>Counts as</span><select id="l-kind"><option value="">Regular rows</option>${Object.entries(BKINDS).map(([k, n]) => `<option value="${k}" ${l && l.kind === k ? 'selected' : ''}>${n}s (own stats)</option>`).join('')}<option value="we" ${l && l.kind === 'we' ? 'selected' : ''}>Weaving in ends (own stats)</option></select></label>
     <label class="field"><span>Bind-off method (if a bind-off)</span><select id="l-bt"><option value="">Not set</option>${Object.entries(BTYPES).map(([k, n]) => `<option value="${k}" ${l && l.kind !== 'co' && l.bt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="field"><span>Cast-on method (if a cast-on)</span><select id="l-ct"><option value="">Not set</option>${Object.entries(CTYPES).map(([k, n]) => `<option value="${k}" ${l && l.kind === 'co' && l.bt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${mediaField(l && l.media)}
@@ -177,7 +179,7 @@ function projectView(p) {
   const allLogs = [...p.logs].sort((m, n) => n.start - m.start), SESS_SHOW = 5, sessOpen = !!SESS_OPEN[p.id];
   const logs = allLogs.slice(0, sessOpen ? allLogs.length : SESS_SHOW).map(l => {
     const s = p.sections.find(x => x.id === l.sid);
-    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.rows} rows · ${fmtDur(l.sec)}${l.rows ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + BKINDS[l.kind].toLowerCase() + (l.bt ? ' (' + methodsOf(l.kind)[l.bt] + ')' : '') : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
+    return `<div class="list-item"><div><b>${esc(s ? s.name : '?')}</b><div class="meta">${new Date(l.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${l.kind === 'we' ? '' : l.rows + ' rows · '}${fmtDur(l.sec)}${l.rows && l.kind !== 'we' ? ' · ' + fmtDur(l.sec / l.rows) + '/row' : ''}${l.kind ? ' · ' + KLABEL[l.kind].toLowerCase() + (l.bt ? ' (' + methodsOf(l.kind)[l.bt] + ')' : '') : ''}${l.src === 'manual' ? ' · manual' : ''}${mediaById(l.media) ? ' · ' + esc(mediaById(l.media).name) : ''}</div></div><button class="btn sm" data-act="edit-log" data-pid="${p.id}" data-id="${l.id}">Edit</button></div>`;
   }).join('');
   const pace = st.projected && st.targetRows && st.pct < 1 ? `<span class="pill">${Math.min(99, Math.round(st.wp * 100))}% done</span>` : st.pct >= 1 ? '<span class="pill blue">Finished</span>' : '';
   return `<a class="back" href="#/">‹ Projects</a>
@@ -189,15 +191,15 @@ function projectView(p) {
     <div class="card" id="pj-knit">
       <div class="seg">${segs}</div>
       <div class="timer" data-timer>${a ? fmtClock(elapsed(a)) : '00:00'}</div>
-      <div class="rowline">${curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}${sideAt(p, curS, rowNow) ? ` · <b class="side-${sideAt(p, curS, rowNow)}">${sideAt(p, curS, rowNow)}</b>` : ''}` : ''}${a ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
-      ${curS ? partsPanel(p, curS, rowNow) : ''}
+      <div class="rowline">${a && a.we ? 'Weaving in ends' : curS ? `Row <b data-rownow>${rowNow + 1}</b>${curS.target ? ' of ' + curS.target : ''}${sideAt(p, curS, rowNow) ? ` · <b class="side-${sideAt(p, curS, rowNow)}">${sideAt(p, curS, rowNow)}</b>` : ''}` : ''}${a && !a.we ? ` · this session <b data-tapcount>+${a.taps.length}</b>` : ''}</div>
+      ${curS && !(a && a.we) ? partsPanel(p, curS, rowNow) : ''}
       ${curS ? `<button class="secnote ${curS.note ? 'has' : ''}" data-act="sec-note" data-pid="${p.id}" data-id="${curS.id}" aria-label="${curS.note ? 'Edit note' : 'Add a note'}">${curS.note ? `<span class="note-text">${esc(curS.note)}</span><svg class="note-edit" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg>` : '+ Add a note for this section'}</button>` : ''}
       ${curS ? secPatternLinks(p, curS) : ''}
       ${curS ? `<button class="btn sm secfin ${curS.finished ? 'is' : ''}" data-act="sec-finish" data-pid="${p.id}" data-id="${curS.id}">${curS.finished ? `✓ ${esc(curS.name)} finished · Reopen` : `Mark ${esc(curS.name)} finished`}</button>` : ''}
       ${a && a.pid === p.id ? `<button class="linkbtn media-line" data-act="active-media">${mediaById(a.media) ? '♪ ' + esc(mediaById(a.media).name) + ' · change' : '+ What are you watching or listening to?'}</button>` : ''}
-      ${a ? rowKindHTML(a) : ''}${a ? `<div class="tapline"><button class="pausebtn" data-act="toggle" aria-label="${a.resumedAt ? 'Pause' : 'Resume'}">${a.resumedAt ? '<svg viewBox="0 0 12 15" width="14" height="18" aria-hidden="true"><rect x="0" y="0" width="4" height="15" rx="1" fill="currentColor"/><rect x="8" y="0" width="4" height="15" rx="1" fill="currentColor"/></svg>' : '<svg viewBox="0 0 12 15" width="14" height="18" aria-hidden="true"><path d="M1 1l10 6.5L1 14z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'}</button><button class="tap" data-act="tap" ${other ? 'disabled' : ''}>Row done</button></div>` : `<button class="tap" data-act="tap" ${other ? 'disabled' : ''}>Start knitting</button>`}
-      ${a ? `<div class="btns"><button class="btn pill" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button><button class="btn stopbtn" data-act="finish">Stop session</button></div>`
-      : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div>`}
+      ${a && !a.we ? rowKindHTML(a) : ''}${a ? `<div class="tapline"><button class="pausebtn" data-act="toggle" aria-label="${a.resumedAt ? 'Pause' : 'Resume'}">${a.resumedAt ? '<svg viewBox="0 0 12 15" width="14" height="18" aria-hidden="true"><rect x="0" y="0" width="4" height="15" rx="1" fill="currentColor"/><rect x="8" y="0" width="4" height="15" rx="1" fill="currentColor"/></svg>' : '<svg viewBox="0 0 12 15" width="14" height="18" aria-hidden="true"><path d="M1 1l10 6.5L1 14z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'}</button>${a.we ? '<button class="tap" data-act="finish">Done weaving</button>' : `<button class="tap" data-act="tap" ${other ? 'disabled' : ''}>Row done</button>`}</div>` : `<button class="tap" data-act="tap" ${other ? 'disabled' : ''}>Start knitting</button>`}
+      ${a ? `<div class="btns">${a.we ? '' : `<button class="btn pill" data-act="undo" ${a.taps.length ? '' : 'disabled'}>Undo row</button>`}<button class="btn stopbtn" data-act="finish">Stop session</button></div>`
+      : `<div class="btns"><button class="btn" data-act="add-log" data-pid="${p.id}">Manual entry</button><button class="btn" data-act="set-row" data-pid="${p.id}">Set current row</button></div><button class="btn" style="width:100%;margin-top:10px" data-act="start-weave" ${other ? 'disabled' : ''}>Time weaving in ends</button>`}
     </div>
 
     ${goalsCard(p, st)}
@@ -207,14 +209,14 @@ function projectView(p) {
       <div class="trip"><div><b>${leftStr}</b><span>Est. left</span></div><div><b>${projectedStr}</b><span>Projected total</span></div><div><b>${st.pct < 1 ? Math.min(99, Math.round(st.wp * 100)) : 100}<small>%</small></b><span>Done</span></div></div>
       ${st.skipped.length && projStatus(p) !== 'finished' ? `<div class="label pace-note">Not in this estimate: ${st.skipped.map(esc).join(', ')} (no row count). <button class="linkbtn" data-act="edit-project" data-id="${p.id}">Add a time estimate</button></div>` : ''}
       ${st.prevUsed && st.prevP ? `<div class="label pace-note">Estimates lean on your previous knit (knit ${st.prevP.run || 1}) until this one has a few rows of its own.</div>` : ''}
-      ${areaChart(pts, { id: 'pace' + p.id })}
-      <div class="label" style="margin-top:-4px">Seconds per row, by session</div>
+      ${paceCardBody(p)}
     </div>
+    ${habitsCard(p)}
 
     ${seriesCompareHTML(p)}
     <div class="eyebrow">Average by stitch type</div>
     <div class="card">${kindHTML(p.logs.map(l => ({ l, s: p.sections.find(x => x.id === l.sid) })).filter(x => x.s && x.l.src !== 'set' && !x.l.kind), `Set a stitch type on each section (Edit project → Sections) to see ribbing, stockinette, colorwork and pattern averages. Your overall average is ${st.avg ? fmtDur(st.avg) + ' a row' : 'not available yet'}.`)}</div>
-    ${bindoffCard(p, st)}
+    ${bindoffCard(p, st)}${weaveCard(p, st)}
     <div id="pj-patterns">${patternsCard(p)}</div>
 
     <div id="pj-charts">${chartsCard(p)}</div>
@@ -239,6 +241,11 @@ setInterval(updateTimer, 500);
 
 // bind-off rounds get their own numbers; they never feed the row averages above
 let BCF = 'all'; // bind-off / cast-on card: which pill is picked (all · co · bo)
+// time spent weaving in ends: part of the knitting, never a row
+function weaveCard(p, st) {
+  const w = st.special && st.special.we; if (!w || !w.sec) return '';
+  return `<div class="card"><div class="head-row"><h2>Weaving in ends</h2></div><div class="trip"><div><b>${fmtDur(w.sec)}</b><span>Time</span></div><div><b>${w.rows}</b><span>${w.rows === 1 ? 'Session' : 'Sessions'}</span></div><div><b>${st.totalSec ? Math.round(w.sec / st.totalSec * 100) : 0}<small>%</small></b><span>Of all time</span></div></div></div>`;
+}
 function bindoffCard(p, st, extra = '') {
   const k = Object.keys(BKINDS).filter(x => st.special[x] && (st.special[x].rows || st.special[x].sec)); if (!k.length) return '';
   const hasCo = k.includes('co'), hasBo = k.some(x => x !== 'co'), f = BCF === 'co' && hasCo ? 'co' : BCF === 'bo' && hasBo ? 'bo' : 'all';

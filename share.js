@@ -59,7 +59,7 @@ function insights(p) {
   const chrono = [...logs].sort((a, b) => a.start - b.start); const need = st.targetRows * .2;
   let r = 0, s = 0; for (const l of chrono) { if (r >= need && r > 0) break; r += l.rows; s += l.sec; }
   if (r) early = s / r * st.targetRows;
-  const stitches = p.sections.reduce((a, sc) => a + (sc.sts ? (st.per.find(x => x.s.id === sc.id).rows * sc.sts) : 0), 0);
+  const stitches = p.sections.reduce((a, sc) => a + (sc.sts ? secSts(sc, 0, st.per.find(x => x.s.id === sc.id).rows) : 0), 0);
   return {
     st, logs, nDays: keys.length, span: logs.length ? Math.max(1, Math.round((last - first) / 864e5) + 1) : 0, streak: best,
     busiest: busiestKey ? { key: busiestKey, sec: days[busiestKey] } : null,
@@ -417,7 +417,7 @@ async function buildStatsSlides() {
   const range = ST.mode === 'day' ? fmtD(from, { weekday: 'long', month: 'long', day: 'numeric' }) : ST.mode === 'week' ? `${fmtD(from, { month: 'short', day: 'numeric' })} – ${fmtD(addDays(to, -1), { month: 'short', day: 'numeric' })}` : fmtD(from, { month: 'long', year: 'numeric' });
 
   // 1 — "This week unraveled": time, rows, stitches, stitch rate, what kept you company, and (on the story) where the hours went
-  { const tm = inR.filter(q => !q.l.kind && q.l.rows > 0 && q.l.sec > 0 && q.s.sts && q.s.kind !== 'cast'), tst = tm.reduce((a, q) => a + q.l.rows * q.s.sts, 0), tsec = tm.reduce((a, q) => a + q.l.sec, 0);
+  { const tm = inR.filter(q => !q.l.kind && q.l.rows > 0 && q.l.sec > 0 && q.s.sts && q.s.kind !== 'cast'), tst = tm.reduce((a, q) => a + lsts(q.s, q.l), 0), tsec = tm.reduce((a, q) => a + q.l.sec, 0);
     const reg = inR.filter(q => !q.l.kind && q.l.src !== 'set');
     // what was on: top titles by time, then "Nothing" and "Other"; at most four entries
     const byM = {}; let none = 0; reg.forEach(q => { const m = typeof mediaById === 'function' ? mediaById(q.l.media) : null; if (m) { const e = byM[m.id] = byM[m.id] || { name: m.name, sec: 0 }; e.sec += q.l.sec; } else none += q.l.sec; });
@@ -434,7 +434,7 @@ async function buildStatsSlides() {
     let draw = drawUnraveled;
     if (ST.mode === 'month') {
       const nD = new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate(), days = Array(nD).fill(0), byDay = {};
-      inR.forEach(q => { const dt = new Date(q.l.start), i = dt.getDate() - 1; days[i] += q.l.sec; const e = byDay[i] = byDay[i] || { sec: 0, rows: 0, sts: 0, ps: new Set() }; e.sec += q.l.sec; if (!q.l.kind) { e.rows += q.l.rows; e.sts += q.s.sts ? q.l.rows * q.s.sts : 0; } e.ps.add(q.p.id); });
+      inR.forEach(q => { const dt = new Date(q.l.start), i = dt.getDate() - 1; days[i] += q.l.sec; const e = byDay[i] = byDay[i] || { sec: 0, rows: 0, sts: 0, ps: new Set() }; e.sec += q.l.sec; if (!q.l.kind) { e.rows += q.l.rows; e.sts += lsts(q.s, q.l); } e.ps.add(q.p.id); });
       const bi = days.indexOf(Math.max(...days)), be = byDay[bi];
       const ids = new Set(inR.map(q => q.p.id)), lastLog = {}; all.forEach(q => { lastLog[q.p.id] = Math.max(lastLog[q.p.id] || 0, q.l.start); });
       const finished = [...ids].filter(id => { const pr = S.projects.find(z => z.id === id); return pr && projStatus(pr) === 'finished' && lastLog[id] >= +from && lastLog[id] < +to; }).length;
@@ -462,7 +462,7 @@ async function buildStatsSlides() {
   plist = plist.map((e, i) => ({ ...e, col: e.name === 'Other' && i === 3 ? '#ed6c34' : (KC[i] || '#ed6c34') }));
   // stitch rates, by stitch type and by how it's worked
   const timed = inR.filter(q => !q.l.kind && q.l.src !== 'set' && q.l.rows > 0 && q.l.sec > 0 && q.s.sts > 0);
-  const rateBy = (keyOf, order, nameOf) => { const g = {}; timed.forEach(q => { const k = keyOf(q); if (!k) return; const e = g[k] = g[k] || { sec: 0, sts: 0 }; e.sec += q.l.sec; e.sts += q.l.rows * q.s.sts; }); return order.filter(k => g[k] && g[k].sts > 0).map(k => ({ name: nameOf(k), rate: g[k].sec / g[k].sts })); };
+  const rateBy = (keyOf, order, nameOf) => { const g = {}; timed.forEach(q => { const k = keyOf(q); if (!k) return; const e = g[k] = g[k] || { sec: 0, sts: 0 }; e.sec += q.l.sec; e.sts += lsts(q.s, q.l); }); return order.filter(k => g[k] && g[k].sts > 0).map(k => ({ name: nameOf(k), rate: g[k].sec / g[k].sts })); };
   const kindRows = rateBy(q => q.s.kind && q.s.kind !== 'cast' ? q.s.kind : '', KINDS.map(k => k[0]), kindName).slice(0, 6);
   const workRows = rateBy(q => q.s.work, ['round', 'flat', 'dpn', 'magic'], k => ({ round: 'In the round', flat: 'Flat', dpn: 'DPNs', magic: 'Magic loop' })[k]);
   const hasAny = inR.length > 0, ft = '#4b1434';

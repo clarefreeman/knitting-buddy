@@ -45,6 +45,9 @@ const actions = {
     if (S.active && S.active.pid === p.id && S.active.sid !== t.dataset.id) { saveActive(); startSession(p.id, t.dataset.id); }
     sel[p.id] = t.dataset.id; render();
   },
+  'pace-v': t => { PACEV = t.dataset.k; const y = window.scrollY; render(); window.scrollTo(0, y); },
+  'hab-v': t => { HABV = t.dataset.k; const y = window.scrollY; render(); window.scrollTo(0, y); },
+  'start-weave': () => { const p = getProject(location.hash.split('/')[2]); if (!p || S.active || !selectedSection(p)) return; startWeave(p.id, selectedSection(p)); render(); },
   start: () => { const p = getProject(location.hash.split('/')[2]); startSession(p.id, selectedSection(p)); render(); },
   tap: () => {
     const p = getProject(location.hash.split('/')[2]); if (!p) return;
@@ -60,7 +63,7 @@ const actions = {
   undo: () => { if (S.active) { untapRow(S.active); save(); const y = window.scrollY; render(); window.scrollTo(0, y); } },
   toggle: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   finish: finishDialog,
-  'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt($('#f-rows').value) || 0, mediaFromDialog()); closeDialog(); render(); },
+  'finish-save': () => { const p = S.active && getProject(S.active.pid); saveActive(parseInt(($('#f-rows') || {}).value) || 0, mediaFromDialog()); closeDialog(); render(); },
   'discard-session': () => { if (confirm('Discard this session?')) { S.active = null; save(); keepAwake(false); closeDialog(); render(); } },
   'set-row': t => setRowDialog(getProject(t.dataset.pid)),
   'save-setrow': t => { const p = getProject(t.dataset.pid), n = parseInt($('#sr-n').value); if (isNaN(n) || n < 0) return; if (setRowsDone(p, $('#sr-sid').value, n)) bumpStatus(p); save(); closeDialog(); render(); },
@@ -68,7 +71,7 @@ const actions = {
   'edit-log': t => logDialog(getProject(t.dataset.pid), t.dataset.id),
   'save-log': t => {
     const p = getProject(t.dataset.pid); const when = new Date($('#l-when').value);
-    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 }, kind = $('#l-kind').value, bt = kind ? (kind === 'co' ? $('#l-ct').value : $('#l-bt').value) : '';
+    const data = { sid: $('#l-sid').value, start: isNaN(+when) ? Date.now() : +when, sec: Math.round((parseFloat($('#l-min').value) || 0) * 60), rows: parseInt($('#l-rows').value) || 0 }, kind = $('#l-kind').value, bt = kind && kind !== 'we' ? (kind === 'co' ? $('#l-ct').value : $('#l-bt').value) : '';
     const media = mediaFromDialog();
     if (t.dataset.id) { const lg = p.logs.find(l => l.id === t.dataset.id); Object.assign(lg, data); if (kind) lg.kind = kind; else delete lg.kind; if (bt) lg.bt = bt; else delete lg.bt; if (media) lg.media = media; else delete lg.media; }
     else { p.logs.push({ id: uid(), src: 'manual', ...data, ...(kind ? { kind } : {}), ...(bt ? { bt } : {}), ...(media ? { media } : {}) }); bumpStatus(p); }

@@ -18,7 +18,18 @@ function wCalcRows(d, s) { const g = wGauge(d, s), gr = g && wGval(d, g, 'r'), l
 // a section can be a list of parts: "6 rows of ribbing, then knit until 12 cm"
 function wPartRows(d, s, pt) { if (pt.type !== 'length') return partCount(s, pt, x => wPartRows(d, s, x)); const g = wGauge(d, s), gr = g && wGval(d, g, 'r'); if (!gr || !wNum(pt.val)) return 0; const tot = Math.round(wNum(pt.val) / wRef(d) * gr); if (pt.from !== 'start') return tot; const k = (s.parts || []).indexOf(pt); return Math.max(0, tot - (s.parts || []).slice(0, Math.max(0, k)).reduce((a, x) => a + wPartRows(d, s, x), 0)); }
 const wTarget = (d, s) => (s.mode === 'steps' ? (s.parts || []).reduce((a, pt) => a + wPartRows(d, s, pt), 0) : s.mode === 'length' ? wCalcRows(d, s) : Math.round(wNum(s.rows)));
-const wAvgSts = s => (s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? Math.round((wNum(s.stsA) + wNum(s.stsB)) / 2) : Math.round(wNum(s.sts)));
+// the section's stitch shape from its steps: it starts at "Starts with" and each step that has a count after it moves the count there
+// (a step left blank keeps the count). See profCum in core.js.
+function wProf(d, s) {
+  if (s.mode !== 'steps' || s.stsMode !== 'change') return null;
+  const parts = s.parts || [], any = parts.some(pt => wNum(pt.end) > 0 || wNum(pt.begin) > 0), a0 = wNum(s.stsA) || (parts.find(pt => wNum(pt.begin) > 0) || {}).begin; if (!a0 || !any) return null;
+  let cur = wNum(a0); const prof = [];
+  parts.forEach(pt => { const b = wNum(pt.begin) > 0 ? wNum(pt.begin) : cur, n = wPartRows(d, s, pt), e = wNum(pt.end) > 0 ? wNum(pt.end) : b; if (n > 0) prof.push([n, b, e, pt.type === 'every' ? partTimes(pt) : n]); cur = e; });
+  return prof.length ? prof : null;
+}
+// stitches in the whole section, and its average per row (what the estimates use)
+const wStsTotal = (d, s) => { const pr = wProf(d, s), t = wTarget(d, s); return pr ? profCum(pr, t) : t * wAvgSts(s); };
+const wAvgSts = (s, d) => { const pr = d && wProf(d, s), t = pr && wTarget(d, s); return pr && t ? Math.round(profCum(pr, t) / t * 100) / 100 : s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? Math.round((wNum(s.stsA) + wNum(s.stsB)) / 2) : Math.round(wNum(s.sts)); };
 
 let WZ_SEED = null;
 const DRAFT_TPL = 'From your draft';
@@ -154,12 +165,15 @@ function wParts(d, s, i) {
       : pt.type === 'rows' ? `${wf('Rows in the block', `sections.${i}.parts.${k}.val`, pt.val, { num: true })}${wf('Times worked in total', `sections.${i}.parts.${k}.times`, pt.times || 1, { num: true })}`
       : wf(`Length (${u})`, `sections.${i}.parts.${k}.val`, pt.val, { num: true }) + `<div class="field" style="grid-column:1/-1"><span>Measured</span>${wSeg(`sections.${i}.parts.${k}.from`, pt.from || '', [['', 'Added to the rows before'], ['start', 'From the start of the section']])}</div>`;
     const ph = pt.type === 'short' ? 'e.g. GSR, knit until 6 sts past the previous turn' : pt.type === 'every' ? 'e.g. increase 1 st each end' : pt.type === 'again' ? 'e.g. rows 1–4 again' : pt.type === 'rows' ? 'e.g. rows 1–6' : 'e.g. until 12 cm';
+    const stEnd = s.stsMode === 'change' ? `<div class="two">${wf('Starts with (sts)', `sections.${i}.parts.${k}.begin`, pt.begin || '', { num: true, ph: 'Where the last step ended' })}${wf('Ends with (sts)', `sections.${i}.parts.${k}.end`, pt.end || '', { num: true, ph: 'Same as it starts' })}</div>` : '';
     const side = s.work === 'flat' ? `<div class="field"><span>First row of this step is</span>${wSeg(`sections.${i}.parts.${k}.side`, pt.side || '', [['', 'Carry on'], ['RS', 'Right side'], ['WS', 'Wrong side']])}</div>` : '';
-    return `<div class="wz-part"><div class="head-row" style="margin-bottom:6px"><b>${k + 1}. ${title(pt)}</b><button class="btn sm" data-w="rmpart" data-i="${i}" data-k="${k}" aria-label="Remove part">✕</button></div>
-    <div class="two" ${pt.type === 'again' ? 'style="grid-template-columns:1fr"' : ''}>${fields}</div><div class="two" style="grid-template-columns:1fr">${wf('Note (optional)', `sections.${i}.parts.${k}.note`, pt.note, { ph })}</div>${side}</div>`;
+    return `<div class="wz-part"><div class="head-row" style="margin-bottom:6px"><b>${k + 1}. ${title(pt)}</b><span><button class="btn sm" data-w="dupart" data-i="${i}" data-k="${k}" aria-label="Duplicate step">Duplicate</button> <button class="btn sm" data-w="rmpart" data-i="${i}" data-k="${k}" aria-label="Remove part">✕</button></span></div>
+    <div class="two" ${pt.type === 'again' ? 'style="grid-template-columns:1fr"' : ''}>${fields}</div><div class="two" style="grid-template-columns:1fr">${wf('Note (optional)', `sections.${i}.parts.${k}.note`, pt.note, { ph })}</div>${stEnd}${side}</div>`;
   }).join('');
-  return `${list || '<div class="label" style="margin-bottom:8px">Add the parts in the order you\'ll knit them.</div>'}<div class="wz-chips"><button class="btn sm" data-w="addpart" data-i="${i}" data-v="rows">+ Rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="repeat">+ Rows, repeated</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="short">+ Short rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="every">+ Every Nth row</button>${(s.parts || []).length ? `<button class="btn sm" data-w="addpart" data-i="${i}" data-v="again">+ Repeat previous</button>` : ''}<button class="btn sm" data-w="addpart" data-i="${i}" data-v="length">+ Until length</button></div><div class="wz-hint" data-hint="p" data-i="${i}"></div>`;
+  return `${list || '<div class="label" style="margin-bottom:8px">Add the parts in the order you\'ll knit them.</div>'}<div class="wz-chips"><button class="btn sm" data-w="addpart" data-i="${i}" data-v="rows">+ Rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="repeat">+ Rows, repeated</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="short">+ Short rows</button><button class="btn sm" data-w="addpart" data-i="${i}" data-v="every">+ Every Nth row</button>${(s.parts || []).length ? `<button class="btn sm" data-w="addpart" data-i="${i}" data-v="again">+ Repeat previous</button>` : ''}<button class="btn sm" data-w="addpart" data-i="${i}" data-v="length">+ Until length</button></div>${(() => { const src = d.sections.map((x, j) => [x, j]).filter(([x, j]) => j !== i && x.mode === 'steps' && (x.parts || []).length); return src.length ? `<label class="field" style="margin-top:10px"><span>Copy steps from another section</span><select data-wcopy="${i}"><option value="">Choose a section…</option>${src.map(([x, j]) => `<option value="${j}">${esc(x.name || 'Section')} (${plural(x.parts.length, 'step')})</option>`).join('')}</select></label>` : ''; })()}<div class="wz-hint" data-hint="p" data-i="${i}"></div>`;
 }
+// sections on the Details step fold away; with a few sections they start open, with many they start closed
+const wSecOpen = (d, s) => (WZ.open && s.id in WZ.open ? WZ.open[s.id] : d.sections.length <= 3);
 function wizDetails(d) {
   const L = wRef(d), u = d.unit;
   const cards = d.sections.map((s, i) => {
@@ -169,9 +183,13 @@ function wizDetails(d) {
       ? `${wf(`How long, in ${u}`, `sections.${i}.length`, s.length, { num: true })}<div class="wz-hint" data-hint="r" data-i="${i}"></div>`
       : wf('How many rows (optional)', `sections.${i}.rows`, s.rows, { num: true });
     const sts = s.stsMode === 'change'
-      ? `<div class="two">${wf('Starts with (sts)', `sections.${i}.stsA`, s.stsA, { num: true })}${wf('Ends with (sts)', `sections.${i}.stsB`, s.stsB, { num: true })}</div><div class="wz-hint" data-hint="s" data-i="${i}"></div>`
+      ? `<div class="two">${wf('Starts with (sts)', `sections.${i}.stsA`, s.stsA, { num: true })}${wf('Ends with (sts)', `sections.${i}.stsB`, s.stsB, { num: true })}</div>${s.mode === 'steps' ? '<div class="wz-hint">For an exact count, fill in “Starts with” and “Ends with” on the steps above. A step left blank starts where the last one ended and stays there, so “50 sts for 100 rows, then decrease to 25” counts the 100 rows at 50. For something that grows and shrinks (a short-row triangle, say) split it into an up step and a down step.</div>' : ''}<div class="wz-hint" data-hint="s" data-i="${i}"></div>`
       : wf('Stitches per row (optional)', `sections.${i}.sts`, s.sts, { num: true });
-    return `<div class="card wz-card"><h2>${esc(s.name || 'Section')}</h2>${gsel}
+    const open = wSecOpen(d, s), pr = wProf(d, s), tt = wTarget(d, s), av = wAvgSts(s, d);
+    const sum = [tt ? plural(fmtNum(tt), 'row') : '', pr ? `${pr[0][1]} → ${pr[pr.length - 1][2]} sts` : av ? `${av} sts` : ''].filter(Boolean).join(' · ');
+    const head = `<button type="button" class="wz-sechead" data-w="togsec" data-i="${i}" aria-expanded="${open}" style="display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer"><span style="min-width:0"><h2 style="margin:0">${esc(s.name || 'Section')}</h2>${open || !sum ? '' : `<span class="label">${sum}</span>`}</span><span aria-hidden="true" style="font-size:18px;transition:transform .15s;transform:rotate(${open ? 90 : 0}deg)">›</span></button>`;
+    if (!open) return `<div class="card wz-card">${head}</div>`;
+    return `<div class="card wz-card">${head}<div style="height:12px"></div>${gsel}
       ${s.mode === 'steps' ? '' : ''}<label class="field"><span>Rows already finished (optional — for a project you've started)</span><input data-wp="sections.${i}.done" type="number" inputmode="numeric" min="0" value="${esc(s.done)}" placeholder="e.g. 24"></label>
       <label class="field"><span>Notes (optional)</span><textarea data-wp="sections.${i}.note" rows="3" placeholder="Reminders for this section">${esc(s.note)}</textarea></label>
       <label class="field"><span>Stitch type (optional — for the averages by type)</span><select data-wp="sections.${i}.kind"><option value="">Not set</option>${KINDS.map(k => `<option value="${k[0]}" ${s.kind === k[0] ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></label>
@@ -181,7 +199,7 @@ function wizDetails(d) {
       <div class="field"><span>This section includes a bind-off</span>${wSeg(`sections.${i}.bo`, s.bo || '', [['', 'No'], ['1', 'Yes']])}${s.bo === '1' ? `<span class="label" style="display:block;margin:10px 0 6px 4px">Bind-off method</span>${wSeg(`sections.${i}.bt`, s.bt || '', Object.entries(BTYPES))}<div class="wz-hint" style="margin:6px 0 0">The time estimate adds the bind-off, using how long this method has taken you per stitch on projects you've logged. Flag bind-off rounds while knitting to build that up.</div>` : ''}</div>
       <label class="field"><span>Needles (mm, optional)</span><input data-wp="sections.${i}.needleMm" type="number" inputmode="decimal" step="any" min="0" list="wz-mm" value="${esc(s.needleMm)}" placeholder="e.g. 4.5"></label>
       <label class="field"><span>Time estimate (hours, optional — used for the pace estimate only when this section has no row count)</span><input data-wp="sections.${i}.estH" type="number" inputmode="decimal" step="any" min="0" value="${esc(s.estH)}" placeholder="e.g. 6"></label>
-      <div class="field"><span>Measured by</span>${wSeg(`sections.${i}.mode`, s.mode, [['rows', 'Rows'], ['length', 'Length'], ['steps', 'Rows + length']])}</div>${size}
+      <div class="field"><span>Measured by</span>${wSeg(`sections.${i}.mode`, s.mode, [['rows', 'Rows'], ['length', 'Length'], ['steps', 'Multiple steps']])}</div>${size}
       <div class="field"><span>Stitch count</span>${wSeg(`sections.${i}.stsMode`, s.stsMode, [['same', 'Stays the same'], ['change', 'Inc. / dec.']])}</div>${sts}</div>`;
   }).join('');
   return `<datalist id="wz-mm">${[...new Set([...d.needles.map(n => n.mm), ...d.sections.map(s => s.needleMm)].filter(Boolean))].map(m => `<option value="${esc(m)}">`).join('')}</datalist><p class="wz-sub">Size each section by <b>rows</b>, by <b>length</b> and let the gauge work out the rows, or in <b>parts</b> (e.g. 6 rows, then knit until 12 ${d.unit}). For a section that grows or shrinks, like a yoke, give the stitches at the start and the end.</p>${cards || '<div class="card empty">Add a section first.</div>'}`;
@@ -189,8 +207,8 @@ function wizDetails(d) {
 function wizReview(d) {
   let rows = 0, sts = 0;
   const list = d.sections.map(s => {
-    const t = wTarget(d, s), a = wAvgSts(s); rows += t; sts += t * a;
-    const bits = [t ? `${fmtNum(t)} rows${s.mode === 'length' && wNum(s.length) ? ` (${s.length} ${d.unit})` : s.mode === 'steps' ? ' (in parts)' : ''}` : 'rows not set', wNum(s.needleMm) ? s.needleMm + ' mm' : '', a ? (s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? `${s.stsA} → ${s.stsB} sts` : `${a} sts`) : ''].filter(Boolean).join(' · ');
+    const t = wTarget(d, s), a = wAvgSts(s, d), pr = wProf(d, s); rows += t; sts += wStsTotal(d, s);
+    const bits = [t ? `${fmtNum(t)} rows${s.mode === 'length' && wNum(s.length) ? ` (${s.length} ${d.unit})` : s.mode === 'steps' ? ' (in parts)' : ''}` : 'rows not set', wNum(s.needleMm) ? s.needleMm + ' mm' : '', a ? (pr ? `${pr[0][1]} → ${pr[pr.length - 1][2]} sts` : s.stsMode === 'change' && wNum(s.stsA) && wNum(s.stsB) ? `${s.stsA} → ${s.stsB} sts` : `${a} sts`) : ''].filter(Boolean).join(' · ');
     return `<div class="wz-sum"><b>${esc(s.name)}</b><span class="label">${bits}</span></div>`;
   }).join('');
   const pace = allTimePace(), est = pace && sts ? fmtDur(sts * pace) : '';
@@ -236,7 +254,7 @@ function wizHints() {
     if (el.dataset.hint === 'r') {
       const g = wGauge(d, s), gr = g && wGval(d, g, 'r'), n = wCalcRows(d, s);
       el.textContent = n ? `≈ ${fmtNum(n)} rows  (${s.length} ${d.unit} at ${gr} rows per ${wRef(d)} ${d.unit}, ${g.name})` : gr ? '' : `Add a row gauge for “${g ? g.name : 'a gauge'}” to turn this length into rows.`;
-    } else { const a = wAvgSts(s); el.textContent = a && s.stsMode === 'change' ? `The estimate uses the average: ${a} sts per row.` : ''; }
+    } else { const a = wAvgSts(s, d), pr = wProf(d, s); el.textContent = pr ? `Counted step by step: ${fmtNum(Math.round(wStsTotal(d, s)))} stitches in all, ${a.toFixed(1)} per row on average, ending on ${pr[pr.length - 1][2]}.` : a && s.stsMode === 'change' ? `The estimate uses the average: ${a} sts per row.` : ''; }
   });
 }
 
@@ -263,9 +281,9 @@ async function wizSave() {
   const needleFor = mm => { const m = wNum(mm); if (!m) return ''; let n = p.needles.find(x => wNum(x.mm) === m); if (!n) { n = { id: uid(), mm: String(m), type: 'Circular', len: '', note: '' }; p.needles.push(n); } return n.id; };
   p.sections = d.sections.filter(s => s.name.trim()).map(s => ({
     ...(oldSecs.find(o => o.id === s.id) || {}), // keep what the Details page stored (yarn used, needles)
-    id: s.id, name: s.name.trim(), target: wTarget(d, s), sts: wAvgSts(s), mode: s.mode, rows: Math.round(wNum(s.rows)), length: wNum(s.length), gid: wGauge(d, s) ? wGauge(d, s).id : '',
-    stsMode: s.stsMode, stsA: wNum(s.stsA), stsB: wNum(s.stsB), needleId: needleFor(s.needleMm), estH: wNum(s.estH) || 0, note: (s.note || '').trim(), kind: s.kind || '', work: s.work || '', ...(s.work === 'flat' && s.firstSide ? { firstSide: s.firstSide } : {}), bo: s.bo === '1', bt: s.bo === '1' ? (s.bt || '') : '', co: s.co === '1', ct: s.co === '1' ? (s.ct || '') : '',
-    parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '', ...(pt.side ? { side: pt.side } : {}), ...(pt.type === 'length' && pt.from === 'start' ? { from: 'start' } : {}), ...(pt.type !== 'length' && (partTimes(pt) > 1 || pt.type !== 'rows') ? { times: partTimes(pt) } : {}) })) : []
+    id: s.id, name: s.name.trim(), target: wTarget(d, s), sts: wAvgSts(s, d), prof: wProf(d, s) || undefined, mode: s.mode, rows: Math.round(wNum(s.rows)), length: wNum(s.length), gid: wGauge(d, s) ? wGauge(d, s).id : '',
+    stsMode: s.stsMode, stsA: wNum(s.stsA), stsB: (wProf(d, s) || [[0, 0, wNum(s.stsB)]]).slice(-1)[0][2], needleId: needleFor(s.needleMm), estH: wNum(s.estH) || 0, note: (s.note || '').trim(), kind: s.kind || '', work: s.work || '', ...(s.work === 'flat' && s.firstSide ? { firstSide: s.firstSide } : {}), bo: s.bo === '1', bt: s.bo === '1' ? (s.bt || '') : '', co: s.co === '1', ct: s.co === '1' ? (s.ct || '') : '',
+    parts: s.mode === 'steps' ? (s.parts || []).map(pt => ({ type: pt.type, val: wNum(pt.val), note: pt.note || '', ...(pt.side ? { side: pt.side } : {}), ...(s.stsMode === 'change' && wNum(pt.begin) > 0 ? { begin: wNum(pt.begin) } : {}), ...(s.stsMode === 'change' && wNum(pt.end) > 0 ? { end: wNum(pt.end) } : {}), ...(pt.type === 'length' && pt.from === 'start' ? { from: 'start' } : {}), ...(pt.type !== 'length' && (partTimes(pt) > 1 || pt.type !== 'rows') ? { times: partTimes(pt) } : {}) })) : []
   }));
   const yids = new Set(p.yarns.map(y => y.id)), nids = new Set(p.needles.map(n => n.id));
   p.sections.forEach(sc => { Object.keys(sc.yarn || {}).forEach(k => { if (!yids.has(k)) delete sc.yarn[k]; }); if (sc.needleId && !nids.has(sc.needleId)) sc.needleId = ''; });
@@ -299,6 +317,13 @@ document.addEventListener('change', e => {
   if (e.target.dataset.wsel === 'type') {
     const d = WZ.d; d.type = e.target.value;
     if (WZ.key === 'new' && d.tpl !== DRAFT_TPL) { d.tpl = PTYPES[d.type].tpls[0]; d.sections = wTplSections(d.tpl); }
+    return wizRender();
+  }
+  if (e.target.dataset.wcopy != null) {
+    const d = WZ.d, to = d.sections[+e.target.dataset.wcopy], from = d.sections[+e.target.value]; if (!to || !from) return;
+    (to.parts = to.parts || []).push(...JSON.parse(JSON.stringify(from.parts || []))); to.mode = 'steps';
+    if (from.stsMode === 'change' && to.stsMode !== 'change') to.stsMode = 'change';
+    if (to.stsMode === 'change' && !wNum(to.stsA) && wNum(from.stsA)) to.stsA = from.stsA;
     return wizRender();
   }
   if (e.target.dataset.wsel === 'tpl') {
@@ -347,6 +372,8 @@ document.addEventListener('click', e => {
   }
   if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= d.sections.length) return; [d.sections[i], d.sections[j]] = [d.sections[j], d.sections[i]]; return wizRender(); }
   if (a === 'addpart') { const s = d.sections[i]; (s.parts = s.parts || []).push({ repeat: { type: 'rows', val: '', times: 2, note: '' }, every: { type: 'every', val: '', times: '', note: '' }, short: { type: 'short', val: 2, times: 1, note: '' }, again: { type: 'again', val: 0, times: 2, note: '' } }[t.dataset.v] || { type: t.dataset.v, val: '', note: '' }); return wizRender(); }
+  if (a === 'togsec') { const sc = d.sections[i]; WZ.open = WZ.open || {}; WZ.open[sc.id] = !wSecOpen(d, sc); return wizRender(); }
+  if (a === 'dupart') { const ps = d.sections[i].parts, k = +t.dataset.k; ps.splice(k + 1, 0, JSON.parse(JSON.stringify(ps[k]))); return wizRender(); }
   if (a === 'rmpart') { d.sections[i].parts.splice(+t.dataset.k, 1); return wizRender(); }
   if (a === 'save') return wizSave();
 });
