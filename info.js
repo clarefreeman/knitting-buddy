@@ -184,14 +184,18 @@ function sideAt(p, s, rowNow) {
   return '';
 }
 // rowNow = rows already done in this section (the same number the counter shows, minus one)
+const PARTS_OPEN = {}; // which sections have their finished / coming steps unfolded (resets on reload)
 function partsPanel(p, s, rowNow) {
   const parts = s.parts || []; if (!parts.length) return '';
-  let start = 0, curK = -1;
+  let start = 0, curK = -1; const meta = [];
   const rows = parts.map((pt, k) => {
-    const len = pt.actual != null ? pt.actual : partEst(p, s, pt), end = start + len, done = pt.actual != null || (len > 0 && rowNow >= end), isCur = !done && curK < 0; if (isCur) curK = k;
+    const len = pt.actual != null ? pt.actual : partEst(p, s, pt), end = start + len, done = pt.actual != null || (len > 0 && rowNow >= end), isCur = !done && curK < 0; if (isCur) curK = k; meta.push({ len, a: start, b: end });
     const tm = partTimes(pt), blk = partBlock(s, pt, x => partEst(p, s, x)), within = isCur && (tm > 1 || pt.type === 'every' || pt.type === 'short') && blk ? Math.min(tm, Math.floor(Math.max(0, rowNow - start) / blk) + 1) : 0;
-    const what = pt.type === 'length' ? `Knit until ${pt.from === 'start' ? 'the section measures' : ''} ${pt.val} ${p.unit || 'cm'}`.replace('  ', ' ') : pt.type === 'every' ? `${+pt.val === 1 ? 'Every row' : 'Every ' + ordinal(pt.val) + ' row'} × ${tm}` : pt.type === 'again' ? `Repeat the step before × ${tm}` : pt.type === 'short' ? 'Short Rows' : tm > 1 ? `${plural(pt.val, 'row')} × ${tm}` : plural(pt.val, 'row'), rIn = within ? Math.max(0, rowNow - start) % blk + 1 : 0, extra = within ? (pt.type === 'short' ? ` · short row ${rIn} of ${blk}${rIn === blk ? ' · last one before the next pass' : ''}${tm > 1 ? ` · pass ${within} of ${tm}` : ''}` : pt.type === 'every' ? ` · ${within} of ${tm} · ${rIn === blk ? 'shape this row' : 'shape in ' + plural(blk - rIn + 1, 'row')}` : ` · pass ${within} of ${tm}, row ${rIn} of ${blk}`) : '', span = len ? `${len === 1 ? 'row ' + (start + 1) : 'rows ' + (start + 1) + '–' + end}${pt.type === 'length' && pt.actual == null ? ' (est.)' : ''}` : '';
-    const btn = pt.type === 'length' && isCur ? `<button class="btn sm" data-act="part-done" data-sid="${s.id}" data-k="${k}" data-n="${Math.max(0, rowNow - start)}">Reached it</button>` : pt.actual != null && pt.type === 'length' ? `<button class="btn sm" data-act="part-undo" data-sid="${s.id}" data-k="${k}">Undo</button>` : '';
+    const what = pt.type === 'length' ? `Knit until ${pt.from === 'start' ? 'the section measures' : ''} ${pt.val} ${p.unit || 'cm'}`.replace('  ', ' ') : pt.type === 'every' ? `${+pt.val === 1 ? 'Every row' : 'Every ' + ordinal(pt.val) + ' row'} × ${tm}` : pt.type === 'again' ? `Repeat the step before × ${tm}` : pt.type === 'short' ? 'Short Rows' : tm > 1 ? `${plural(pt.val, 'row')} × ${tm}` : plural(pt.val, 'row'), rIn = within ? Math.max(0, rowNow - start) % blk + 1 : 0, extra = within ? (pt.type === 'short' ? ` · short row ${rIn} of ${blk}${rIn === blk ? ' · last one before the next pass' : ''}${tm > 1 ? ` · pass ${within} of ${tm}` : ''}` : pt.type === 'every' ? ` · ${within} of ${tm} · ${rIn === blk ? 'this row' : 'next in ' + plural(blk - rIn + 1, 'row')}` : ` · pass ${within} of ${tm}, row ${rIn} of ${blk}`) : '', span = len ? `${len === 1 ? 'row ' + (start + 1) : 'rows ' + (start + 1) + '–' + end}${pt.type === 'length' && pt.actual == null ? ' (est.)' : ''}` : '';
+    const btn = pt.type === 'length' && isCur ? `<button class="btn sm ptcheck" data-act="part-done" aria-label="Reached it" title="Reached it" data-sid="${s.id}" data-k="${k}" data-n="${Math.max(0, rowNow - start)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : pt.actual != null && pt.type === 'length' ? `<button class="btn sm ptcheck" data-act="part-undo" aria-label="Undo" title="Undo" data-sid="${s.id}" data-k="${k}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>` : '';
+    // instructions for each row of the block, with the row you're on picked out
+    const src = pt.type === 'again' ? partPrev(s, pt) : pt, rn = src && src.rn, rnow = isCur && blk ? Math.max(0, rowNow - start) % blk + 1 : 0, sideOf = j => s.work === 'flat' && src && src.side ? (j % 2 ? (src.side === 'RS' ? 'WS' : 'RS') : src.side) : '';
+    const rnHTML = rn && rn.some(Boolean) && isCur ? `<div class="rns">${rnGroups(rn).map(g => `<div class="rn ${rnow >= g.a && rnow <= g.b ? 'on' : ''}"><b>${blk <= 1 ? 'Row' : g.a === g.b ? g.a + (sideOf(g.a - 1) ? ' · ' + sideOf(g.a - 1) : '') : g.a + '–' + g.b}</b><span>${esc(g.t)}</span></div>`).join('')}</div>` : '';
     // short rows / shape every Nth row: title, the note under it, then pills (row of block · pass · rows)
     const pill = (t, c) => `<span class="pl ${c}">${t}</span>`;
     if (pt.type === 'short' || pt.type === 'every') {
@@ -199,11 +203,19 @@ function partsPanel(p, s, rowNow) {
       const pills = [within ? pill(`row ${rIn} of ${blk}`, pt.type === 'every' && rIn === blk ? 'shape' : 'row') : '',
         pt.type === 'every' || tm > 1 ? pill(`pass ${within || (done ? tm : 0)} of ${tm}`, within ? 'pass' : '') : '',
         len ? pill(span.replace('–', '-'), '') : '', pt.side && s.work === 'flat' ? pill('starts on ' + pt.side, '') : ''].join('');
-      const r2 = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b class="ptt">${ttl}</b>${pt.note ? `<em class="ptn">${esc(pt.note)}</em>` : ''}<span class="pills">${pills}</span></div></div>`;
+      const r2 = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b class="ptt">${ttl}</b>${pt.note ? `<em class="ptn">${esc(pt.note)}</em>` : ''}<span class="pills">${pills}</span>${rnHTML}</div></div>`;
       start = end; return r2;
     }
-    const row = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b>${isCur && len > 1 && tm <= 1 && !['length', 'every', 'again', 'short'].includes(pt.type) ? `${Math.min(len, Math.max(0, rowNow - start) + 1)}/${len} rows` : what}</b>${pt.note ? ` · ${esc(pt.note)}` : ''}<span class="label">${span}${pt.side && s.work === 'flat' ? ` · starts on ${pt.side}` : ''}${extra}</span></div>${btn}</div>`;
+    const row = `<div class="pt ${done ? 'done' : isCur ? 'cur' : ''}"><i>${done ? '✓' : isCur ? '▶' : k + 1}</i><div><b>${isCur && len > 1 && tm <= 1 && !['length', 'every', 'again', 'short'].includes(pt.type) ? `${Math.min(len, Math.max(0, rowNow - start) + 1)}/${len} rows` : what}</b>${pt.note ? ` · ${esc(pt.note)}` : ''}<span class="label">${span}${pt.side && s.work === 'flat' ? ` · starts on ${pt.side}` : ''}${extra}</span>${rnHTML}</div>${btn}</div>`;
     start = end; return row;
-  }).join('');
-  return `<div class="parts">${rows}</div>`;
+  });
+  // with a lot of steps, the ones already done and the ones still to come fold into a line each, so the current step stays close to the buttons
+  if (parts.length > 3 && curK >= 0) {
+    const O = PARTS_OPEN[s.id] || {}, sum = (k, html, open) => `<button type="button" class="ptsum ${k}" data-act="parts-tog" data-sid="${s.id}" data-k="${k}" aria-expanded="${!!open}">${html}</button>`;
+    const prev = curK > 0 ? sum('prev', `<i>✓</i><div><b>${curK === 1 ? 'Previous step 1' : `Previous steps 1 – ${curK}`}</b><span class="label">${meta[curK - 1].b > 0 ? `rows 1–${meta[curK - 1].b}. ` : ''}Tap to ${O.prev ? 'hide' : 'expand'}.</span></div>`, O.prev) + (O.prev ? rows.slice(0, curK).join('') : '') : '';
+    const nLeft = parts.length - curK - 1, rLeft = meta.slice(curK + 1).reduce((a, m) => a + m.len, 0);
+    const next = nLeft > 0 ? sum('next', `${plural(nLeft, 'more step')}${rLeft ? ` and ~${fmtNum(rLeft)} more rows` : ''}. Tap to ${O.next ? 'hide' : 'expand'}.`, O.next) + (O.next ? rows.slice(curK + 1).join('') : '') : '';
+    return `<div class="parts">${prev}${rows[curK]}${next}</div>`;
+  }
+  return `<div class="parts">${rows.join('')}</div>`;
 }

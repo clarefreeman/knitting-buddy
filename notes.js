@@ -17,7 +17,7 @@ function npSectionMeta(p, s) {
   return bits.join(' · ');
 }
 function npPart(p, s, pt) {
-  const t = partTimes(pt), tot = partCount(s, pt), n = pt.note ? ' — ' + esc(pt.note) : '';
+  const t = partTimes(pt), tot = partCount(s, pt), n = (pt.note ? ' — ' + esc(pt.note) : '') + (pt.rn && pt.rn.some(Boolean) ? ' — ' + rnGroups(pt.rn).map(g => `${g.a === g.b ? 'row ' + g.a : 'rows ' + g.a + '–' + g.b}: ${esc(g.t)}`).join('; ') : '');
   if (pt.type === 'rows') return (t > 1 ? `${plural(fmtNum(pt.val), 'row')}, worked ${t} times (${plural(fmtNum(tot), 'row')})` : plural(fmtNum(pt.val), 'row')) + n;
   if (pt.type === 'short') return `short rows (${plural(fmtNum(tot), 'row')})` + n;
   if (pt.type === 'every') return `${+pt.val === 1 ? 'every row' : 'every ' + ordinal(pt.val) + ' row'}, ${t} ${t === 1 ? 'time' : 'times'} (${plural(fmtNum(tot), 'row')})` + n;

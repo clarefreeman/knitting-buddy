@@ -341,7 +341,7 @@ dialog .wp-sticky { background: #fff; }
   .np-lines i { height: 0.3in; border-bottom: 0.5pt solid #777; }
 }
 
-.secfin { display: block; width: 100%; margin: 0 0 14px; }
+.secfin { display: block; width: 100%; margin: 10px 0 0; }
 .secfin.is { background: #e5efe9; border-color: #b9d3c5; color: #1f4a3a; }
 
 .cmps { margin-top: 14px; }
@@ -533,3 +533,35 @@ dialog .wp-sticky { background: #fff; }
 .pt .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
 .pt .pl { font: 500 12px/1 var(--sans); color: #000; background: #f8f4ec; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
 .pt .pl.row { background: #f7c9db; } .pt .pl.pass { background: #f5bb49; } .pt .pl.shape { background: #de76b9; color: #fff; }
+
+/* instructions for each row of a block */
+.wz-rn .rnrow { display: block; margin-top: 8px; }
+.wz-rn .rnrow b { display: block; margin: 0 0 4px 2px; font-weight: 500; font-size: 13px; color: var(--muted); }
+.wz-rn .rnrow textarea { display: block; width: 100%; min-height: 0; padding: 10px 12px; font-family: inherit; font-size: 15px; line-height: 1.35; border: 1px solid var(--line); border-radius: 12px; background: #fff; resize: vertical; }
+.rns { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.rns .rn { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 10px; font-size: 15px; line-height: 1.3; color: var(--muted); }
+.rns .rn b { flex: 0 0 auto; min-width: 40px; font-weight: 600; }
+.rns .rn.on { background: #fdf0cf; color: var(--black); }
+
+/* finished / coming steps folded into one line each */
+.ptsum { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 0; }
+.ptsum.prev { background: #f4f2ed; border-radius: 14px; padding: 5px 12px; min-height: 44px; }
+.ptsum.prev i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex: none; }
+.ptsum.prev > div { flex: 1; min-width: 0; } .ptsum.prev b { display: block; font-weight: 500; font-size: 14px; } .ptsum.prev .label { display: block; font-size: 13px; }
+.ptsum.next { background: none; padding: 2px 12px; font: italic 400 14px/1.3 var(--serif, 'Instrument Serif', serif); color: var(--muted); min-height: 28px; }
+
+/* "More" fold under the Knit card buttons */
+.morebtn { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 10px 4px 2px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+.morebtn b { font-weight: 600; font-size: 14px; }
+.morebtn .label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.morebtn .chev { font-size: 18px; transition: transform .15s; }
+.morebtn.flag .label { color: var(--red); font-weight: 500; }
+.morebody { display: grid; gap: 10px; padding-top: 6px; }
+
+/* "Reached it" / undo on a knit-until step: an icon button, so it never squeezes the step text */
+.ptcheck { flex: none; width: 44px; height: 44px; min-width: 44px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+
+/* icon buttons in a step's header */
+.ptico-row { display: inline-flex; gap: 6px; }
+.ptico { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ptico svg { width: 18px; height: 18px; flex: none; display: block; }

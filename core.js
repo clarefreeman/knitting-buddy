@@ -1,6 +1,6 @@
 // ---------- store ----------
 const KEY = 'knittingbuddy.v1';
-const APP_VERSION = 176; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
+const APP_VERSION = 184; // bump together with CACHE in sw.js, so the home screen shows which build this device is running
 const uid = () => Math.random().toString(36).slice(2, 9);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -20,6 +20,8 @@ const BTYPES = { italian: 'Italian', jenny: "Jenny's", icelandic: 'Icelandic', p
 const CTYPES = { italian: 'Italian', longtail: 'Long tail', german: 'German long tail', knitted: 'Knitted', cabled: 'Cabled', backward: 'Backward loop', provisional: 'Provisional', pickup: 'Pick up stitches', other: 'Other' };
 // weaving in ends is a timed session of its own: it counts towards the time but is never a row
 const KLABEL = { ...BKINDS, we: 'Weaving in ends' };
+// a step's per-row instructions as ranges: rows 1-6 "Knit to end", row 7 "Increase by 2"
+const rnGroups = rn => { const g = []; (rn || []).forEach((t, i) => { t = (t || '').trim(); if (!t) return; const l = g[g.length - 1]; if (l && l.t === t && l.b === i) l.b = i + 1; else g.push({ a: i + 1, b: i + 1, t }); }); return g; };
 const methodsOf = k => k === 'co' ? CTYPES : BTYPES;
 const tapRow = a => { if (a.we) return; a.taps.push(elapsed(a)); if (a.nk) { const i = a.taps.length - 1; (a.fl = a.fl || {})[i] = a.nk; (a.fb = a.fb || {})[i] = (a.nk === 'co' ? a.ct : a.bt) || ''; a.nk = ''; } };
 const untapRow = a => { if (a.we) return; if (a.fl) delete a.fl[a.taps.length - 1]; if (a.fb) delete a.fb[a.taps.length - 1]; a.taps.pop(); };
@@ -79,7 +81,7 @@ const PTYPES = {
   blanket: { name: 'Blanket', noun: 'blanket', ph: 'e.g. Baby Blanket', tpls: ['Blanket', 'Custom'] },
   other: { name: 'Something else', noun: 'project', ph: 'e.g. Market Bag', tpls: ['Blank', 'Custom'] }
 };
-// section parts: 'rows' (a block worked `times` times), 'every' (shape every Nth row, `times` times), 'again' (repeat the step before, `times` more times), 'length'
+// section parts: 'rows' (a block worked `times` times), 'every' (something on every Nth row: shaping, a cable, a pattern row; `times` times), 'again' (repeat the step before, `times` more times), 'length'
 const plural = (n, w) => `${n} ${+n === 1 ? w : w + 's'}`;
 const ordinal = n => { n = Math.round(+n); const m = n % 100; return n + (m >= 11 && m <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'); };
 const partTimes = pt => (pt && pt.type !== 'length' ? Math.max(1, Math.round(parseFloat(pt.times) || 1)) : 1);

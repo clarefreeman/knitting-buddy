@@ -45,6 +45,8 @@ const actions = {
     if (S.active && S.active.pid === p.id && S.active.sid !== t.dataset.id) { saveActive(); startSession(p.id, t.dataset.id); }
     sel[p.id] = t.dataset.id; render();
   },
+  'more-tog': () => { MORE_OPEN = !MORE_OPEN; const y = window.scrollY; render(); window.scrollTo(0, y); },
+  'parts-tog': t => { const o = PARTS_OPEN[t.dataset.sid] = PARTS_OPEN[t.dataset.sid] || {}; o[t.dataset.k] = !o[t.dataset.k]; const y = window.scrollY; render(); window.scrollTo(0, y); },
   'pace-v': t => { PACEV = t.dataset.k; const y = window.scrollY; render(); window.scrollTo(0, y); },
   'hab-v': t => { HABV = t.dataset.k; const y = window.scrollY; render(); window.scrollTo(0, y); },
   'start-weave': () => { const p = getProject(location.hash.split('/')[2]); if (!p || S.active || !selectedSection(p)) return; startWeave(p.id, selectedSection(p)); render(); },
