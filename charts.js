@@ -180,7 +180,7 @@ function chDraw() {
   }
   if (CH.ov && CH.ovCv && CH.ovCv.src) { x.save(); x.globalAlpha = CH.ov === 2 ? 1 : .5; for (let j = 0; j < ch.h; j++) for (let c = 0; c < ch.w; c++) chOvCell(x, CH.ovCv.cv, CH.ovCv.src, ch.w, j, c, MG.l + c * cs, MG.t + j * cs, cs); x.restore(); }
   else if (CH.ov && CH.ovCv) { const o = CH.ovCv.cv, g = CH.ovCv.g, W = o.width, H = o.height; x.save(); x.globalAlpha = CH.ov === 2 ? 1 : .5; x.drawImage(o, g.fx0 * W, g.fy0 * H, (g.fx1 - g.fx0) * W, (g.fy1 - g.fy0) * H, MG.l, MG.t, ch.w * cs, ch.h * cs); x.restore(); }
-  if (ch.rep) { x.save(); x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); for (const c of [ch.w - ch.rep.b, ch.w - ch.rep.a + 1]) { const X = MG.l + c * cs + .5; x.moveTo(X, MG.t - 4); x.lineTo(X, MG.t + ch.h * cs + 4); } x.stroke(); x.restore(); }
+  { const reps = chReps(ch); if (reps.length) { x.save(); x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); for (const R of reps) for (const cc of [ch.w - R.b, ch.w - R.a + 1]) { const X = MG.l + cc * cs + .5; x.moveTo(X, MG.t - 4); x.lineTo(X, MG.t + ch.h * cs + 4); } x.stroke(); x.setLineDash([]); x.lineWidth = 3; for (const R of reps) if (R.rows) x.strokeRect(MG.l + (ch.w - R.b) * cs + 1, MG.t + (ch.h - R.rows[1]) * cs + 1, (R.b - R.a + 1) * cs - 2, (R.rows[1] - R.rows[0] + 1) * cs - 2); x.restore(); } }
   x.strokeStyle = '#d5cdbb'; x.lineWidth = 1; x.beginPath();
   for (let c = 0; c <= ch.w; c++) { x.moveTo(MG.l + c * cs + .5, MG.t); x.lineTo(MG.l + c * cs + .5, MG.t + ch.h * cs); }
   for (let r = 0; r <= ch.h; r++) { x.moveTo(MG.l, MG.t + r * cs + .5); x.lineTo(MG.l + ch.w * cs, MG.t + r * cs + .5); }
@@ -208,16 +208,23 @@ function chDraw() {
   }
 }
 
+
+// the repeats drawn on a chart: [{ a, b, n? }], counted from the right edge, rightmost first. Older charts hold a single ch.rep.
+function chReps(ch) {
+  const l = ch.reps || (ch.rep ? [ch.rep] : []), keep = R => ({ a: R.a, b: R.b, ...(R.n > 1 ? { n: Math.min(99, R.n) } : {}), ...(R.rows && R.rows[0] <= R.rows[1] && (R.rows[0] > 1 || R.rows[1] < ch.h) ? { rows: [Math.max(1, R.rows[0]), Math.min(ch.h, R.rows[1])] } : {}) });
+  return l.filter(R => R && R.a >= 1 && R.b >= R.a && R.b <= ch.w).map(keep).sort((x, y) => x.a - y.a || (x.rows ? x.rows[0] : 1) - (y.rows ? y.rows[0] : 1));
+}
+function chSetReps(ch, list) { delete ch.rep; const l = (list || []).map(R => ({ ...R })); if (l.length) { ch.reps = l; ch.reps = chReps(ch); } else delete ch.reps; }
+// The stitches of a repeat are repeated across every round. Its drawn rounds (if it's shorter than the chart) are the block that carries on upward
+// once the chart runs out: the rounds to keep repeating as you continue past the top. null when the chart has no such block.
+function chVBlock(ch) { const l = chReps(ch).filter(R => R.rows); return l.length ? [Math.min(...l.map(R => R.rows[0])), Math.max(...l.map(R => R.rows[1]))] : null; }
+const chRepText = ch => chReps(ch).map(R => `stitches ${R.a}–${R.b}${R.n ? ' × ' + R.n : ''}${R.rows ? ', then repeat rounds ' + R.rows[0] + '–' + R.rows[1] + ' upward' : ''}`).join('; ');
 // ---------- written instructions ----------
 function rowText(ch, r) {
   const rs = isRS(ch, r), rtl = rs, colorwork = ch.col.some(row => row.some(v => v));
-  const cells = []; for (let c = 0; c < ch.w; c++) cells.push([ch.sym[r][c], ch.col[r][c]]);
-  // the row in the order it is worked, in up to three parts: before the repeat, the repeat, after it
-  const work = a => (rtl ? a.slice().reverse() : a), R = ch.rep, c0 = R ? ch.w - R.b : 0, c1 = R ? ch.w - R.a : -1;
-  const parts = R ? (rtl ? [cells.slice(c1 + 1), cells.slice(c0, c1 + 1), cells.slice(0, c0)].map(work) : [cells.slice(0, c0), cells.slice(c0, c1 + 1), cells.slice(c1 + 1)]) : [work(cells), [], []];
-  const fixed = R && R.n > 1;
+  const cells = []; for (let k = 0; k < ch.w; k++) cells.push([ch.sym[r][k], ch.col[r][k]]);
   const say = list => { // a cable is one instruction over several squares: a run of six C3F squares is two cables
-    const live = list.filter(c => c[0] !== 'ns'), tok = [];
+    const live = list.filter(q => q[0] !== 'ns'), tok = [];
     for (let i = 0; i < live.length;) {
       const [s, col] = live[i], d = SYMS.find(x => x.id === s), t = (rs ? d.rs : d.ws) + (colorwork ? ' ' + LETTERS[col] : '');
       if (d.span > 1) { let n = 1; while (i + n < live.length && live[i + n][0] === s && live[i + n][1] === col) n++; for (let q = 0; q < Math.max(1, Math.round(n / d.span)); q++) tok.push(t); i += n; } else { tok.push(t); i++; }
@@ -225,12 +232,20 @@ function rowText(ch, r) {
     const runs = []; tok.forEach(t => { const l = runs[runs.length - 1]; if (l && l[0] === t) l[1]++; else runs.push([t, 1]); });
     return { text: runs.map(([t, n]) => { const [a, ...rest] = t.split(' '); return a + (n > 1 ? n : '') + (rest.length ? ' (' + rest.join(' ') + ')' : ''); }).join(', '), n: live.length };
   };
-  const [A, M, B] = parts.map(say);
-  let text, sts;
-  if (fixed) { // with a set number of repeats the row is written out: before, (the repeat) × n, after
-    text = [A.text, M.text ? `(${M.text}) × ${R.n}` : '', B.text].filter(Boolean).join(', '); sts = A.n + M.n * R.n + B.n;
-  } else { text = say(parts[0].concat(parts[1], parts[2])); sts = text.n; text = text.text; }
-  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (R && !fixed ? ` · repeat stitches ${R.a}–${R.b} as needed` : ''), sts };
+  // the row in the order it is worked, cut into stretches: plain ones and each repeat
+  const reps = chReps(ch), segs = []; let hi = ch.w - 1;
+  reps.forEach(R => { const c0 = ch.w - R.b, c1 = ch.w - R.a; if (hi > c1) segs.push({ c0: c1 + 1, c1: hi }); segs.push({ c0, c1, R }); hi = c0 - 1; });
+  if (hi >= 0) segs.push({ c0: 0, c1: hi });
+  if (!rtl) segs.reverse();
+  const cellsOf = g => { const a = cells.slice(g.c0, g.c1 + 1); return rtl ? a.reverse() : a; };
+  const fixed = reps.some(R => R.n > 1); let text, sts;
+  if (fixed) { // with a set number of repeats the row is written out: before, (the repeat) × n, after, and so on
+    const out = []; sts = 0;
+    segs.forEach(g => { const t = say(cellsOf(g)); if (g.R && g.R.n > 1) { if (t.text) out.push(`(${t.text}) × ${g.R.n}`); sts += t.n * g.R.n; } else { if (t.text) out.push(t.text); sts += t.n; } });
+    text = out.join(', ');
+  } else { const all = [].concat(...segs.map(cellsOf)), t = say(all); text = t.text; sts = t.n; }
+  const loose = reps.filter(R => !(R.n > 1)).map(R => `${R.a}–${R.b}`);
+  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (loose.length ? ` · repeat stitches ${loose.join(' and ')} as needed` : ''), sts };
 }
 // the marks on a row, in the order you meet them: stitch numbers count the way you work the row (right to left on right-side rows)
 function markText(ch, r) {
@@ -280,8 +295,8 @@ function chDialog(p, ch) {
     <div class="two"><label class="field"><span>Stitches wide</span><input id="c-w" type="number" min="1" max="400" value="${ch ? ch.w : 20}"></label>
     <label class="field"><span>Rows tall</span><input id="c-h" type="number" min="1" max="400" value="${ch ? ch.h : 20}"></label></div>
     <label class="field"><span>Worked</span><select id="c-round"><option value="0" ${ch && !ch.round ? 'selected' : ''}>Flat (RS right-to-left, WS left-to-right)</option><option value="1" ${ch && ch.round ? 'selected' : ''}>In the round (every row right-to-left)</option></select></label>
-    ${ch ? `<button class="btn" style="width:100%;margin:4px 0 8px" data-ch="reppick" data-pid="${p.id}" data-id="${ch.id}">${ch.rep ? 'Redraw the repeat on the chart…' : 'Draw the repeat on the chart…'}</button><div class="label" style="margin:4px 0 6px">Part of the chart repeats? Count stitches from the right edge, as on the printed chart. When following, you choose to repeat it again or continue each time you reach its end. Leave blank if nothing repeats.</div>
-    <div class="cf-fields3"><label class="field"><span>Repeat from stitch</span><input id="c-ra" type="number" min="1" value="${ch.rep ? ch.rep.a : ''}"></label><label class="field"><span>to stitch</span><input id="c-rb" type="number" min="1" value="${ch.rep ? ch.rep.b : ''}"></label><label class="field"><span>times</span><input id="c-rn" type="number" min="2" max="99" placeholder="ask" value="${ch.rep && ch.rep.n ? ch.rep.n : ''}"></label></div>` : ''}
+    ${ch ? `<div class="label" style="margin:4px 0 6px">Parts of the chart that repeat${chReps(ch).length ? ': <b>' + chRepText(ch) + '</b>' : ''}. Draw a box over each one on the chart and give the number of times (the “×13” on the printed chart). Leave the number blank to choose to repeat or continue as you follow.</div>
+    <button class="btn" style="width:100%;margin:0 0 8px" data-ch="reppick" data-pid="${p.id}" data-id="${ch.id}">${chReps(ch).length ? 'Change the repeats on the chart…' : 'Draw the repeats on the chart…'}</button>` : ''}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-ch="save" data-pid="${p.id}" data-id="${ch ? ch.id : ''}">Save</button></div>
     ${ch ? `<button class="btn" style="margin-top:10px;width:100%" data-ch="clear" data-pid="${p.id}" data-id="${ch.id}">Reset progress</button><button class="btn danger sm" style="margin-top:10px;width:100%" data-ch="delete" data-pid="${p.id}" data-id="${ch.id}">Delete chart</button>` : ''}`);
 }
@@ -290,14 +305,14 @@ function chAction(el) {
   const k = el.dataset.ch, d = el.dataset;
   const tools = () => { chTools(); chSync(); };
   const A = {
-    reppick: () => { const p = getProject(d.pid), ch = p.charts.find(x => x.id === d.id); repPicker(ch, r => { if (r !== undefined) { const n = ch.rep && ch.rep.n; if (r) ch.rep = n ? { ...r, n } : r; else delete ch.rep; save(); if (CH && CH.ch === ch) chRenderAll(); } chDialog(p, ch); }); },
+    reppick: () => { const p = getProject(d.pid), ch = p.charts.find(x => x.id === d.id); repPicker(ch, r => { if (r !== undefined) { chSetReps(ch, r); save(); if (CH && CH.ch === ch) chRenderAll(); } chDialog(p, ch); }); },
     new: () => chDialog(getProject(d.pid), null),
     settings: () => chDialog(CH.p, CH.ch),
     save: () => {
       const p = getProject(d.pid), w = clampInt($('#c-w').value, 1, 400), h = clampInt($('#c-h').value, 1, 400), name = $('#c-name').value.trim() || 'Chart', round = $('#c-round').value === '1';
       p.charts = p.charts || [];
       if (d.id) { const ch = p.charts.find(c => c.id === d.id); ch.name = name; ch.round = round; if (w !== ch.w || h !== ch.h) resizeChart(ch, w, h);
-        const ra = parseInt($('#c-ra').value), rb = parseInt($('#c-rb').value); if (ra >= 1 && rb >= ra && rb <= ch.w) { const rn = parseInt($('#c-rn').value); ch.rep = rn >= 2 ? { a: ra, b: rb, n: Math.min(99, rn) } : { a: ra, b: rb }; } else delete ch.rep; save(); closeDialog(); if (CH && CH.ch === ch) chRenderAll(); else render(); }
+        save(); closeDialog(); if (CH && CH.ch === ch) chRenderAll(); else render(); }
       else { const ch = newChart(name, w, h, round, chPalette(p)); p.charts.push(ch); save(); closeDialog(); location.hash = '#/chart/' + p.id + '/' + ch.id; }
     },
     clear: () => { const ch = getProject(d.pid).charts.find(c => c.id === d.id); ch.done = 0; ch.col_ = 0; save(); closeDialog(); if (CH) chSync(true); },
@@ -371,22 +386,28 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => { if (e.target.dataset.mcolor !== undefined) save(); });
 
-// ---------- draw the repeat on the chart ----------
-// Shows the whole chart; drag a box over the part that repeats. The box's width gives the stitches (counted from the right edge, like the printed chart).
-// done(rep) gets { a, b }, null to remove the repeat, or undefined if cancelled.
+// ---------- draw the repeats on the chart ----------
+// Shows the whole chart; drag a box over each part that repeats (as many as the chart has). A box's width gives its stitches, counted from the
+// right edge like the printed chart; give each its number of times. done(list) gets [{ a, b, n? }], an empty list for no repeats, or undefined if cancelled.
 function repPicker(ch, done) {
   closeDialog(); document.getElementById('rp')?.remove();
-  let sel = ch.rep ? { c0: ch.w - ch.rep.b, c1: ch.w - ch.rep.a, r0: 0, r1: ch.h - 1 } : null, zoom = 1, mode = 'draw', drag = null;
+  let boxes = chReps(ch).map(R => ({ c0: ch.w - R.b, c1: ch.w - R.a, r0: R.rows ? ch.h - R.rows[1] : 0, r1: R.rows ? ch.h - R.rows[0] : ch.h - 1, n: R.n || '' })), live = null, zoom = 1, mode = 'draw', drag = null;
   const d = document.createElement('div'); d.id = 'rp'; d.className = 'cf'; d.style.zIndex = 95;
-  d.innerHTML = `<div class="cf-top"><button class="btn sm" data-rp="cancel">‹ Cancel</button><b>Mark the repeat</b><span></span></div>
-    <div class="label" style="margin:0 2px 8px">Drag a box over the part that repeats. It repeats on every round, so only the width counts. Use Scroll to move around when zoomed in.</div>
+  d.innerHTML = `<div class="cf-top"><button class="btn sm" data-rp="cancel">‹ Cancel</button><b>Mark the repeats</b><span></span></div>
+    <div class="label" style="margin:0 2px 8px">Drag a box over each part that repeats, one box per repeat. Its width is the stitches that repeat across every round. If the box is shorter than the chart, its rounds are the ones that carry on upward when you go past the top of the chart. Use Scroll to move around when zoomed in.</div>
     <div class="seg" style="margin:0 0 8px"><button class="on" data-rp="draw">Draw</button><button data-rp="scroll">Scroll</button><button data-rp="zout" aria-label="Zoom out">−</button><button data-rp="zin" aria-label="Zoom in">+</button></div>
     <div class="cf-scroll" id="rp-frame" style="background:#fbf8f1;border:1px solid var(--line);border-radius:10px;padding:0"><canvas id="rp-cv" style="display:block;touch-action:none"></canvas></div>
-    <div class="label" id="rp-read" style="margin:8px 2px 0"></div>
-    <div class="btns" style="padding-top:8px;flex-wrap:nowrap;gap:8px"><button class="btn" style="flex:1" data-rp="clear">No repeat</button><button class="btn dark" style="flex:1.5" id="rp-use" data-rp="use">Use this repeat</button></div>`;
+    <div id="rp-list" style="max-height:30vh;overflow-y:auto;margin-top:8px"></div>
+    <div class="btns" style="padding-top:8px;flex-wrap:nowrap;gap:8px"><button class="btn" style="flex:1" data-rp="clear">No repeats</button><button class="btn dark" style="flex:1.5" data-rp="use">Use these</button></div>`;
   document.body.appendChild(d);
-  const frame = d.querySelector('#rp-frame'), cv = d.querySelector('#rp-cv'), read = d.querySelector('#rp-read'), use = d.querySelector('#rp-use');
+  const frame = d.querySelector('#rp-frame'), cv = d.querySelector('#rp-cv'), list = d.querySelector('#rp-list');
   const gl = 26, gt = 18, geo = () => { const avail = frame.clientWidth - gl - 2, cs0 = Math.min(34, avail / ch.w); return { cs: cs0 * zoom }; };
+  const order = () => boxes.slice().sort((x, y) => y.c1 - x.c1 || x.r0 - y.r0); // rightmost first, the way the stitches are counted
+  const rounds = q => ch.h - q.r1 === 1 && ch.h - q.r0 === ch.h ? 'whole chart' : `then rounds ${ch.h - q.r1}–${ch.h - q.r0} repeat upward`;
+  function showList() {
+    const o = order();
+    list.innerHTML = o.length ? o.map((q, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-top:1px solid var(--line)"><b style="width:18px;color:#ed6c34">${i + 1}</b><span style="flex:1;font-size:14px">stitches <b>${ch.w - q.c1}–${ch.w - q.c0}</b> · ${q.c1 - q.c0 + 1} wide · ${rounds(q)}</span><label style="display:flex;align-items:center;gap:6px;font-size:14px">× <input type="number" min="2" max="99" placeholder="ask" data-rpn="${boxes.indexOf(q)}" value="${q.n}" style="width:64px"></label><button class="btn sm" data-rp="rm" data-i="${boxes.indexOf(q)}" aria-label="Remove this repeat">✕</button></div>`).join('') : '<div class="label" style="margin:4px 2px">Nothing marked yet.</div>';
+  }
   function draw() {
     const { cs } = geo(), W = Math.ceil(gl + ch.w * cs + 2), H = Math.ceil(gt + ch.h * cs + 2), dpr = Math.min(2, window.devicePixelRatio || 1, 4096 / Math.max(W, H));
     cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -399,27 +420,30 @@ function repPicker(ch, done) {
     x.fillStyle = '#52584c'; x.font = `500 ${Math.min(12, Math.max(8, cs * .7))}px Instrument Sans, system-ui, sans-serif`; x.textBaseline = 'middle';
     x.textAlign = 'center'; const step = cs >= 16 ? 5 : cs >= 8 ? 10 : 20; for (let cc = 0; cc < ch.w; cc++) { const k = ch.w - cc; if (k === 1 || k % step === 0) x.fillText(k, gl + (cc + .5) * cs, gt / 2 + 1); }
     x.textAlign = 'right'; const rs = cs >= 16 ? 5 : cs >= 8 ? 10 : 20; for (let jj = 0; jj < ch.h; jj++) { const rr = ch.h - jj; if (rr === 1 || rr % rs === 0) x.fillText(rr, gl - 4, gt + (jj + .5) * cs); }
-    if (sel) {
-      const xa = gl + sel.c0 * cs, wd = (sel.c1 - sel.c0 + 1) * cs;
-      x.fillStyle = 'rgba(237,108,52,.14)'; x.fillRect(xa, gt, wd, ch.h * cs);
-      x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.moveTo(xa, gt); x.lineTo(xa, gt + ch.h * cs); x.moveTo(xa + wd, gt); x.lineTo(xa + wd, gt + ch.h * cs); x.stroke(); x.setLineDash([]);
-      x.lineWidth = 3; x.strokeRect(xa + 1.5, gt + sel.r0 * cs + 1.5, wd - 3, (sel.r1 - sel.r0 + 1) * cs - 3);
-    }
-    read.innerHTML = sel ? `Repeat: stitches <b>${ch.w - sel.c1}–${ch.w - sel.c0}</b> from the right edge · <b>${sel.c1 - sel.c0 + 1}</b> stitch${sel.c1 === sel.c0 ? '' : 'es'} wide.` : 'Nothing marked yet.';
-    use.disabled = !sel; use.style.opacity = sel ? 1 : .4;
+    const paint = (q, strong, label) => {
+      const xa = gl + q.c0 * cs, wd = (q.c1 - q.c0 + 1) * cs;
+      const ya = gt + q.r0 * cs, ht = (q.r1 - q.r0 + 1) * cs;
+      x.fillStyle = 'rgba(237,108,52,.14)'; x.fillRect(xa, ya, wd, ht);
+      x.strokeStyle = '#ed6c34'; x.lineWidth = strong ? 3 : 2; x.setLineDash(strong ? [] : [6, 4]); x.strokeRect(xa + 1, ya + 1, wd - 2, ht - 2); x.setLineDash([]);
+      if (label) { x.fillStyle = '#ed6c34'; x.font = `700 ${Math.min(16, Math.max(10, cs * .8))}px Instrument Sans, system-ui, sans-serif`; x.textAlign = 'center'; x.fillText(label, xa + wd / 2, ya + ht - Math.min(10, cs * .5)); }
+    };
+    order().forEach((q, i) => paint(q, false, String(i + 1))); if (live) paint(live, true);
   }
   const at = e => { const { cs } = geo(), q = cv.getBoundingClientRect(); return { c: Math.max(0, Math.min(ch.w - 1, Math.floor((e.clientX - q.left - gl) / cs))), r: Math.max(0, Math.min(ch.h - 1, Math.floor((e.clientY - q.top - gt) / cs))) }; };
-  cv.addEventListener('pointerdown', e => { if (mode !== 'draw') return; e.preventDefault(); cv.setPointerCapture(e.pointerId); const q = at(e); drag = q; sel = { c0: q.c, c1: q.c, r0: q.r, r1: q.r }; draw(); });
-  cv.addEventListener('pointermove', e => { if (!drag) return; const q = at(e); sel = { c0: Math.min(drag.c, q.c), c1: Math.max(drag.c, q.c), r0: Math.min(drag.r, q.r), r1: Math.max(drag.r, q.r) }; draw(); });
-  const end = () => { drag = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerdown', e => { if (mode !== 'draw') return; e.preventDefault(); cv.setPointerCapture(e.pointerId); const q = at(e); drag = q; live = { c0: q.c, c1: q.c, r0: q.r, r1: q.r }; draw(); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; const q = at(e); live = { c0: Math.min(drag.c, q.c), c1: Math.max(drag.c, q.c), r0: Math.min(drag.r, q.r), r1: Math.max(drag.r, q.r) }; draw(); });
+  const end = () => { if (!drag) return; drag = null; if (live) { const q = live; boxes = boxes.filter(b => b.c1 < q.c0 || b.c0 > q.c1); boxes.push({ c0: q.c0, c1: q.c1, r0: q.r0, r1: q.r1, n: '' }); live = null; showList(); draw(); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  list.addEventListener('input', e => { const i = e.target.dataset.rpn; if (i !== undefined) boxes[+i].n = parseInt(e.target.value) || ''; });
   const close = v => { d.remove(); done(v); };
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-rp]'); if (!b) return; const a = b.dataset.rp;
     if (a === 'cancel') return close(undefined);
-    if (a === 'clear') return close(null);
-    if (a === 'use') return sel && close({ a: ch.w - sel.c1, b: ch.w - sel.c0 });
+    if (a === 'clear') return close([]);
+    if (a === 'use') return close(order().map(q => ({ a: ch.w - q.c1, b: ch.w - q.c0, rows: [ch.h - q.r1, ch.h - q.r0], ...(q.n >= 2 ? { n: q.n } : {}) })));
+    if (a === 'rm') { boxes.splice(+b.dataset.i, 1); showList(); draw(); return; }
     if (a === 'draw' || a === 'scroll') { mode = a; cv.style.touchAction = a === 'draw' ? 'none' : 'auto'; d.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x.dataset.rp === a)); return; }
     if (a === 'zin' || a === 'zout') { zoom = Math.max(1, Math.min(8, a === 'zin' ? zoom * 1.5 : zoom / 1.5)); draw(); }
   });
-  draw();
+  showList(); draw();
 }
