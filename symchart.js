@@ -215,7 +215,7 @@ function symThumbURL(mean) {
 }
 
 // ---------- the screens: pick a chart, say what the symbols mean, make the app chart ----------
-const SYM_STITCHES = ['k', 'p', 'yo', 'k2tog', 'ssk', 'p2tog', 'ssp', 'm1l', 'm1r', 'm1lp', 'm1rp', 'm1', 'gsr', 'sl', 'cf1', 'cb1', 'cf2', 'cb2', 'cf3', 'cb3', 'cf4', 'cb4'];
+const SYM_STITCHES = ['k', 'p', 'yo', 'k2tog', 'ssk', 'p2tog', 'ssp', 'm1l', 'm1r', 'm1lp', 'm1rp', 'm1', 'gsr', 'sl', 'cf1', 'cb1', 'cf2', 'cb2', 'cf3', 'cb3', 'cf4', 'cb4', 'cf5', 'cb5', 'cf6', 'cb6'];
 // the setup runs in steps: 1 what is on the chart (and which way up the page is) · 2 which chart, if the page has several · last: what each symbol means
 const symTotal = () => (CF.symPieces && CF.symPieces.length > 1 ? 3 : 2), symTop = n => `<div class="cf-top"><button class="btn sm" data-cf="close">‹ Pattern</button><b>Chart setup · step ${n} of ${symTotal()}</b><span></span></div>`;
 // a first guess at what the chart holds, from the kinds of mark the squares carry
@@ -286,13 +286,18 @@ function symNext() { if (CF.symPieces.length > 1) { CF.stage = 'sympick'; cfBody
 // put the pieces in the order they are worked into one chart: the app reads a right-side row from the right, so the first piece goes on the right.
 // A chart that is drawn the other way round (right-side rows read left to right, in the order you work them) is mirrored.
 function symAssemble(pieces, order, dir) {
-  const used = order.map(e => ({ c: pieces[e.p], flip: e.flip })), H = Math.max(...used.map(u => u.c.h));
+  const used = order.map(e => ({ c: pieces[e.p], flip: e.flip, adj: e.adj || 0 }));
+  // line the pieces up by where they sit on the printed page, not just by their bottom rows: a piece whose first round is empty (shaded) starts one row higher than its neighbours
+  const bot = c => c.y0 + c.h * c.sy, ref = used.map(u => u.c).sort((a, b) => b.h - a.h)[0];
+  used.forEach(u => { const d = Math.round((bot(ref) - bot(u.c)) / ref.sy); u.dy = (u.c !== ref && Math.abs(d) <= 3 ? d : 0) + u.adj; });
+  const lo = Math.min(...used.map(u => u.dy)); used.forEach(u => { u.dy -= lo; });
+  const H = Math.max(...used.map(u => u.c.h + u.dy));
   let cols = []; // each column: the source square of every row, bottom aligned
-  used.forEach(({ c, flip }) => { const idx = Array.from({ length: c.w }, (_, i) => i); (flip ? idx.reverse() : idx).forEach(i => cols.push({ c, i })); });
+  used.forEach(({ c, flip, dy }) => { const idx = Array.from({ length: c.w }, (_, i) => i); (flip ? idx.reverse() : idx).forEach(i => cols.push({ c, i, dy })); });
   const blocks = []; let s = 0; used.forEach(u => { blocks.push(cols.slice(s, s + u.c.w)); s += u.c.w; });
   cols = dir === 'ltr' ? cols.slice().reverse() : blocks.reverse().flat();
   const W = cols.length, exist = new Uint8Array(W * H), srcs = new Array(W * H); let n = 0;
-  cols.forEach(({ c, i }, x) => { for (let r = 0; r < c.h; r++) { const j = c.h - 1 - r, y = H - 1 - r; if (c.exist[j * c.w + i]) { exist[y * W + x] = 1; srcs[y * W + x] = { c, i, j }; n++; } } });
+  cols.forEach(({ c, i, dy }, x) => { for (let r = 0; r < c.h; r++) { const j = c.h - 1 - r, y = H - 1 - r - dy; if (c.exist[j * c.w + i]) { exist[y * W + x] = 1; srcs[y * W + x] = { c, i, j }; n++; } } });
   const uniq = [...new Set(used.map(u => u.c))];
   return { w: W, h: H, n, exist, srcs, pieces: uniq, x0: Math.min(...uniq.map(u => u.x0)), y0: Math.min(...uniq.map(u => u.y0)), x1: Math.max(...uniq.map(u => u.x1)), y1: Math.max(...uniq.map(u => u.y1)) };
 }
@@ -316,7 +321,7 @@ function symCables(lum, W, c) {
     const d = e - i + 1, up = prof[k].up, first = prof[k], last = prof[r * c.w + e]; if (d < 2) continue;
     const dy = Math.abs(last.z - first.a), L0 = .84 * (d - .5) / Math.max(dy, .05); runs.push({ r, i, up, a: first.a, L0 });
   }
-  const snap = L0 => [2, 4, 6, 8].reduce((p, q) => Math.abs(q - L0) < Math.abs(p - L0) ? q : p, 2), cnt = {}; runs.forEach(q => { const L = snap(q.L0); cnt[L] = (cnt[L] || 0) + 1; });
+  const snap = L0 => [2, 4, 6, 8, 10, 12].reduce((p, q) => Math.abs(q - L0) < Math.abs(p - L0) ? q : p, 2), cnt = {}; runs.forEach(q => { const L = snap(q.L0); cnt[L] = (cnt[L] || 0) + 1; });
   const mode = +Object.keys(cnt).sort((p, q) => cnt[q] - cnt[p])[0]; // most cables on a page are the same size
   runs.forEach(q => {
     const L = mode && Math.abs(q.L0 - mode) <= 1.8 ? mode : snap(q.L0), h = L / 2, t0 = Math.round((((q.up ? .92 - q.a : q.a - .08) * L) / .84) - .25), lo = q.i - t0, hi = lo + L - 1;
@@ -341,8 +346,8 @@ function symCabView(el) {
     <div class="sym-zoomwrap"><canvas id="cf-prev" class="cf-prev"></canvas></div>
     <div class="sym-fix"><span class="label">Zoom</span><button class="btn sm" data-cf="symzoom" data-d="-1" aria-label="Zoom out">−</button><button class="btn sm" data-cf="symzoom" data-d="1" aria-label="Zoom in">+</button></div>
     <div class="sym-cab">${q ? `<div class="label" style="margin:0 0 6px"><b>${esc(SYMS.find(z => z.id === symCabId(q)).label)}</b> · row ${q.r + 1} from the top of the picture, squares ${q.lo + 1}–${q.lo + q.L}</div>
-      <div class="sym-fix">${btn('left', '◀ Move', q.lo <= 0)}${btn('right', 'Move ▶', q.lo + q.L >= S_.c.w)}${btn('shorter', 'Shorter', q.L <= 2)}${btn('longer', 'Longer', q.L >= 8)}${btn('flip', q.up ? 'Make it a front cable' : 'Make it a back cable')}${btn('del', 'Delete')}</div>` : '<div class="label" style="margin:0 0 6px">No cable selected.</div>'}
-      <div class="sym-fix"><button class="btn sm ${add ? 'dark' : ''}" data-cf="symcab" data-a="addtog">${add ? 'Tap a square…' : 'Add a cable'}</button>${add ? `<select data-symcabadd="L">${[2, 4, 6, 8].map(L => `<option value="${L}" ${add.L === L ? 'selected' : ''}>${L} squares</option>`).join('')}</select><select data-symcabadd="up"><option value="0" ${add.up ? '' : 'selected'}>Front</option><option value="1" ${add.up ? 'selected' : ''}>Back</option></select>` : ''}</div></div>
+      <div class="sym-fix">${btn('left', '◀ Move', q.lo <= 0)}${btn('right', 'Move ▶', q.lo + q.L >= S_.c.w)}${btn('shorter', 'Shorter', q.L <= 2)}${btn('longer', 'Longer', q.L >= 12)}${btn('flip', q.up ? 'Make it a front cable' : 'Make it a back cable')}${btn('del', 'Delete')}</div>` : '<div class="label" style="margin:0 0 6px">No cable selected.</div>'}
+      <div class="sym-fix"><button class="btn sm ${add ? 'dark' : ''}" data-cf="symcab" data-a="addtog">${add ? 'Tap a square…' : 'Add a cable'}</button>${add ? `<select data-symcabadd="L">${[2, 4, 6, 8, 10, 12].map(L => `<option value="${L}" ${add.L === L ? 'selected' : ''}>${L} squares</option>`).join('')}</select><select data-symcabadd="up"><option value="0" ${add.up ? '' : 'selected'}>Front</option><option value="1" ${add.up ? 'selected' : ''}>Back</option></select>` : ''}</div></div>
     <div class="btns"><button class="btn dark" data-cf="symcab" data-a="done">Done</button></div></div>`;
   symPaint(); const w1 = el.querySelector('.sym-zoomwrap'); if (w1 && w0) { w1.scrollLeft = sl; w1.scrollTop = st; }
 }
@@ -383,7 +388,7 @@ function symChooseMany() {
 }
 // the stitches offered for a group, narrowed by what the knitter said is on the chart
 function symChoices(o, cur) {
-  const ids = ['k', 'p', 'sl']; if (o.lace) ids.push('yo', 'k2tog', 'ssk', 'p2tog', 'ssp'); if (o.shape) ids.push('k2tog', 'ssk', 'p2tog', 'ssp', 'm1l', 'm1r', 'm1lp', 'm1rp', 'm1', 'gsr'); if (o.cables) ids.push('cf1', 'cb1', 'cf2', 'cb2', 'cf3', 'cb3', 'cf4', 'cb4');
+  const ids = ['k', 'p', 'sl']; if (o.lace) ids.push('yo', 'k2tog', 'ssk', 'p2tog', 'ssp'); if (o.shape) ids.push('k2tog', 'ssk', 'p2tog', 'ssp', 'm1l', 'm1r', 'm1lp', 'm1rp', 'm1', 'gsr'); if (o.cables) ids.push('cf1', 'cb1', 'cf2', 'cb2', 'cf3', 'cb3', 'cf4', 'cb4', 'cf5', 'cb5', 'cf6', 'cb6');
   if (cur && !ids.includes(cur)) ids.push(cur); return SYM_STITCHES.filter(id => ids.includes(id));
 }
 // fixing single squares: pick a stitch, then tap the squares on the picture that were read wrongly
@@ -435,12 +440,26 @@ function symView(el) {
   el.innerHTML = `${symTop(symTotal())}<div class="cf-scroll"><div class="label" style="margin:2px 2px 8px">${S_.c.w} × ${S_.c.h} squares, ${S_.c.w * S_.c.h - S_.c.n} of them outside the shape. I sorted the marks into ${many} group${many === 1 ? '' : 's'}${o.color ? '' : ' (colours ignored)'}. Say what each one means; tap a group to see where it is.</div>
     <div class="sym-zoomwrap"><canvas id="cf-prev" class="cf-prev"></canvas></div>
     ${symFixBar()}
+    <div class="label" style="margin:12px 2px 6px"><b>How the chart will look.</b> Check that the pieces line up row for row.</div><div class="sym-zoomwrap" style="max-height:none"><canvas id="sym-chartprev" style="display:block"></canvas></div>
+    ${S_.c.srcs && CF.symOrder.length > 1 ? `<div class="label" style="margin:8px 2px 4px">A piece sitting a row too high or low? Move it. This sorts the marks again, so do it before the groups and fixes below.</div>${new Set(CF.symOrder.map(e => CF.symPieces[e.p].h)).size > 1 ? `<div class="label" style="margin:0 2px 6px"><b>The pieces have different numbers of rows</b> (${[...new Set(CF.symOrder.map(e => e.p))].map(p => symLetter(p) + ' ' + CF.symPieces[p].h).join(', ')}). Shorter ones are lined up at the bottom; if one belongs a row higher, move it.</div>` : ''}<div class="sym-fix">${CF.symOrder.map((e, i) => `<span class="sym-shift">${symLetter(e.p)}${CF.symOrder.length > 1 && CF.symOrder.filter(z => z.p === e.p).length > 1 ? ' (' + (i + 1) + ')' : ''} <button class="btn sm" data-cf="symshift" data-i="${i}" data-d="1" aria-label="Move piece up">▲</button><button class="btn sm" data-cf="symshift" data-i="${i}" data-d="-1" aria-label="Move piece down">▼</button>${e.adj ? ` <em class="label">${e.adj > 0 ? '+' : ''}${e.adj}</em>` : ''}</span>`).join('')}</div>` : ''}
     <div class="sym-groups">${big.map(k => card(S_.g.groups[k], k)).join('')}</div>
     ${small.length ? `<details class="sym-small"><summary>${small.length} smaller group${small.length === 1 ? '' : 's'} (${small.reduce((a, k) => a + S_.g.groups[k].n, 0)} squares) · I left them as they were guessed</summary><div class="sym-groups">${small.map(k => card(S_.g.groups[k], k)).join('')}</div></details>` : ''}
     ${o.cables ? `<button class="btn" style="width:100%;margin:4px 0 12px" data-cf="symcabs">Review the ${S_.cabs.length} cable${S_.cabs.length === 1 ? '' : 's'} I found</button>` : ''}
     <label class="field"><span>Chart name</span><input id="sym-name" value="${esc(S_.name)}"></label>
     <div class="btns"><button class="btn" data-cf="${CF.symPieces.length > 1 ? 'symback' : 'symtypeback'}">‹ Back</button><button class="btn dark" data-cf="symmake">Make the chart</button></div></div>`;
-  symPaint();
+  symPaint(); symChartPreview();
+}
+// the chart as it will be made, drawn from the groups and fixes, so a piece that sits a row off shows before you commit
+function symChartPreview() {
+  const cv = $('#sym-chartprev'); if (!cv || !CF.sym) return; const S_ = CF.sym, c = S_.c, o = CF.symOpts, pal = chPalette(CF.p), box = cv.parentElement;
+  const cs = Math.max(4, Math.min(22, Math.floor((box.clientWidth - 2) / c.w))), dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.style.width = c.w * cs + 'px'; cv.style.height = c.h * cs + 'px'; cv.width = c.w * cs * dpr; cv.height = c.h * cs * dpr;
+  const x = cv.getContext('2d'); x.scale(dpr, dpr); x.fillStyle = '#fbf8f1'; x.fillRect(0, 0, c.w * cs, c.h * cs);
+  for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) {
+    const id = S_.g.ids[j * c.w + i], X = i * cs, Y = j * cs; if (id === 255) { drawSym(x, 'ns', X, Y, cs, '#222433'); continue; }
+    const col = o.color ? pal[S_.map[id].col] || '#fff' : '#f8f4ec'; x.fillStyle = col; x.fillRect(X, Y, cs, cs); drawSym(x, (S_.fix && S_.fix[j * c.w + i]) || S_.map[id].sym, X, Y, cs, lum(col) < 140 ? '#ffffff' : '#222433');
+  }
+  if (cs >= 6) { x.strokeStyle = 'rgba(80,70,50,.28)'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i <= c.w; i++) { x.moveTo(i * cs + .5, 0); x.lineTo(i * cs + .5, c.h * cs); } for (let j = 0; j <= c.h; j++) { x.moveTo(0, j * cs + .5); x.lineTo(c.w * cs, j * cs + .5); } x.stroke(); }
 }
 // the page with the chart(s) boxed; on the legend screen the chosen group's squares are tinted
 function symPaint() {
@@ -469,6 +488,10 @@ function symMake() {
     if (id === 255) { ch.sym[r][i] = 'ns'; ch.col[r][i] = 0; } else { ch.sym[r][i] = (S_.fix && S_.fix[j * c.w + i]) || S_.map[id].sym; ch.col[r][i] = S_.map[id].col; }
   }
   if (!c.srcs) ch.src = { pat: pat.id, page: CF.page, geo: { fx0: c.x0 / W, fy0: c.y0 / H, fx1: c.x1 / W, fy1: c.y1 / H, w: c.w, h: c.h, i: S_.i } }; // a chart put together from pieces has no single box on the page
+  else { // pieces put together: remember where on the page each square came from, so the overlay can lay the printed page back over it
+    const ps = c.pieces || [], cells = []; for (let k = 0; k < c.w * c.h; k++) { const s = c.srcs[k], pi = s ? ps.indexOf(s.c) : -1; cells.push(pi, pi < 0 ? 0 : s.i, pi < 0 ? 0 : s.j); }
+    ch.src = { pat: pat.id, page: CF.page, pieces: ps.map(g => [+(g.x0 / W).toFixed(5), +(g.y0 / H).toFixed(5), +(g.sx / W).toFixed(6), +(g.sy / H).toFixed(6)]), cells };
+  }
   ch.from = { pat: pat.id, page: CF.page }; p.charts = p.charts || []; p.charts.push(ch);
   pat.sc = pat.sc || {}; (pat.sc[CF.page] = pat.sc[CF.page] || []).push(ch.id);
   save(); const pid = p.id; followClose(); followChartOpen(pid, ch.id);
@@ -481,6 +504,7 @@ document.addEventListener('click', e => {
   if (k === 'symnext') return symNext();
   if (k === 'symmode1') { CF.symMode = 'one'; return cfBody(); }
   if (k === 'symmodeN') { CF.symMode = 'many'; return cfBody(); }
+  if (k === 'symshift') { const e = CF.symOrder[+b.dataset.i]; e.adj = (e.adj || 0) + +b.dataset.d; return symChooseMany(); }
   if (k === 'symordadd') { CF.symOrder.push({ p: 0, flip: false }); return cfBody(); }
   if (k === 'symordrm') { CF.symOrder.splice(+b.dataset.i, 1); return cfBody(); }
   if (k === 'symordgo') return symChooseMany();

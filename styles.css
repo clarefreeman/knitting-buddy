@@ -586,3 +586,9 @@ dialog[open].kb { inset: var(--vvt, 10px) 0 auto 0; }
 .sym-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 12px; }
 .sym-zoomwrap { overflow: auto; max-height: 62vh; border-radius: 12px; -webkit-overflow-scrolling: touch; }
 .sym-zoomwrap .cf-prev { max-width: none; }
+
+/* setup overlays: Cancel / Back / Save / Next sit on one line, like the project setup bar */
+#pw > .btns { flex-wrap: nowrap; gap: 8px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+#pw > .btns .btn { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+#pw > .btns .btn.dark { flex: 1.5; }
+#pw > .btns .btn:disabled { opacity: .4; }

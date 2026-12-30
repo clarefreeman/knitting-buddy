@@ -111,7 +111,7 @@ const cfFlatRev = c => !!c.flat;                                    // flat knit
 const cfDir = (c, r) => (cfFlatRev(c) && r % 2 === 0 ? 1 : -1);      // -1: right to left
 // a shaped chart (some squares are "no stitch") has a different number of stitches in each round: CF.shaped, with the columns of round r in reading order
 function cfRow(r) {
-  const ch = CF.chart, c = CF.cf, rn = c.rn || 1, key = r + ':' + cfDir(c, r) + ':' + rn; CF.rcache = CF.rcache || {};
+  const ch = CF.chart, c = CF.cf, rn = cfRn(), key = r + ':' + cfDir(c, r) + ':' + rn; CF.rcache = CF.rcache || {};
   if (!CF.rcache[key]) {
     let l = []; for (let i = c.w - 1; i >= 0; i--) if (ch.sym[r - 1][i] !== 'ns') l.push(i); // right to left: the "begin" edge first
     let seg = null, R = ch.rep;
@@ -124,11 +124,14 @@ function cfRow(r) {
   }
   return CF.rcache[key];
 }
+// how many times the repeat is worked: the number set on the chart, or (when it's left blank) as many as you've chosen so far
+const cfRepFixed = () => !!(CF.chart && CF.chart.rep && CF.chart.rep.n > 1);
+function cfRn() { return cfRepFixed() ? CF.chart.rep.n : (CF.cf.rn || 1); }
 // which time through the repeat a stitch is (for the readout), or 0 outside it
-const cfSeg = r => { cfRow(r); return CF.rseg && CF.rseg[r + ':' + cfDir(CF.cf, r) + ':' + (CF.cf.rn || 1)]; };
+const cfSeg = r => { cfRow(r); return CF.rseg && CF.rseg[r + ':' + cfDir(CF.cf, r) + ':' + cfRn()]; };
 function cfRepAt(r, k) { const s = cfSeg(r); if (!s || !s.len) return null; const i = k - 1 - s.s; return i >= 0 && i < s.len * s.n ? { n: Math.floor(i / s.len) + 1, of: s.n } : null; }
 // the first stitch after the repeat: the moment to choose "repeat" or "continue"
-const cfAtRepeatEnd = (r, k) => { const s = cfSeg(r); return !!s && s.len > 0 && k === s.s + s.len * s.n + 1 && k <= cfRW(r); };
+const cfAtRepeatEnd = (r, k) => { const s = cfSeg(r); return !cfRepFixed() && !!s && s.len > 0 && k === s.s + s.len * s.n + 1 && k <= cfRW(r); };
 const cfRW = r => (CF.shaped ? cfRow(r).length : CF.cf.w);           // stitches in round r
 const cfCol = (c, r, k) => (CF.shaped ? cfRow(r)[k - 1] : cfDir(c, r) < 0 ? c.w - k : k - 1); // grid column of the k-th stitch of round r
 const cfCellAt = (r, k) => CF.cls[(CF.cf.h - r) * CF.cf.w + cfCol(CF.cf, r, k)];
@@ -182,7 +185,7 @@ async function cfAutoChart(p, pat, page, o) {
 const cfHexLum = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
 // the pattern page a chart was made from (older charts are found through the page's own link to them)
 function cfSource(p, ch) {
-  if (ch.src) { const pat = (p.patterns || []).find(x => x.id === ch.src.pat); if (pat) return { pat, page: ch.src.page, geo: ch.src.geo }; }
+  if (ch.src) { const pat = (p.patterns || []).find(x => x.id === ch.src.pat); if (pat) return { pat, page: ch.src.page, geo: ch.src.geo, cells: ch.src.cells && ch.src.cells.length === ch.w * ch.h * 3 ? ch.src.cells : null, pieces: ch.src.pieces }; }
   for (const pat of p.patterns || []) for (const [pg, c] of Object.entries(pat.cf || {})) if (c.chartId === ch.id) return { pat, page: +pg };
   return null;
 }
@@ -193,7 +196,7 @@ async function cfOvLoad() {
   const rec = await idb.get(s.pat.id); if (!rec) return; let cv;
   if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page, s.pat); }
   else { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(rec.blob); }); cv = cfImgCanvas(im); }
-  CF.ovCv = { k: s.pat.id + ':' + s.page + (s.geo ? ':g' : ''), cv, c: s.geo || s.pat.cf[s.page] };
+  CF.ovCv = { k: s.pat.id + ':' + s.page + (s.geo ? ':g' : ''), cv, c: s.geo || (s.pat.cf && s.pat.cf[s.page]) };
 }
 function cfViewPattern() {
   const s = CF.src, pid = CF.p.id; if (!s) return; s.pat.page = s.page; followClose(); location.hash = '#/pattern/' + pid + '/' + s.pat.id;
@@ -332,7 +335,11 @@ function cfPaintChart(x, q) {
     x.fillStyle = col; x.fillRect(X, Y, q.cs, q.cs); drawSym(x, ch.sym[r][c], X, Y, q.cs, lum(col) < 140 ? '#ffffff' : '#222433');
   }
   const o = CF.ov && CF.ovCv && CF.ovCv.cv; // the original page, laid over the squares
-  if (o) {
+  if (o && CF.src && CF.src.cells) { // a chart put together from pieces: each square shows the bit of the page it came from
+    x.save(); x.beginPath(); x.rect(q.gl, q.gt, q.cols * q.cs, q.rows * q.cs); x.clip(); x.globalAlpha = CF.ov === 2 ? 1 : .5;
+    for (let jj = 0; jj < q.rows; jj++) for (let cc = 0; cc < q.cols; cc++) chOvCell(x, o, CF.src, ch.w, q.jT + jj, q.iL + cc, q.gl + cc * q.cs, q.gt + jj * q.cs, q.cs);
+    x.restore();
+  } else if (o) {
     const sc = CF.ovCv.c, W = o.width, H = o.height, gx0 = sc.fx0 * W, gy0 = sc.fy0 * H, sx = (sc.fx1 - sc.fx0) * W / sc.w, sy = (sc.fy1 - sc.fy0) * H / sc.h;
     x.save(); x.beginPath(); x.rect(q.gl, q.gt, q.cols * q.cs, q.rows * q.cs); x.clip(); x.globalAlpha = CF.ov === 2 ? 1 : .5;
     x.drawImage(o, gx0 + q.iL * sx, gy0 + q.jT * sy, q.cols * sx, q.rows * sy, q.gl, q.gt, q.cols * q.cs, q.rows * q.cs); x.restore();
@@ -364,7 +371,7 @@ function cfChartChip(q, ix) {
 }
 function cfReadout() {
   const c = CF.cf, nm = cfNames(c), r = c.r, rw = cfRW(r), times = c.times || 1, pass = Math.min(c.rp || 1, times), done = c.c > rw, fin = r >= c.h && done, left = done ? [] : cfRuns(r, c.c);
-  $('#cf-pos').innerHTML = `<b>Round ${r}</b> <span>of ${c.h}</span>${times > 1 ? `<span class="dot">·</span><span>pass ${pass} of ${times}</span>` : ''}<span class="dot">·</span><b>${done ? 'Round complete' : 'Stitch ' + c.c}</b>${done ? '' : `<span> of ${rw}</span>`}${!done && CF.chart && CF.chart.rep && cfRepAt(r, c.c) ? `<span class="dot">·</span><span>repeat ${cfRepAt(r, c.c).n}</span>` : ''}`;
+  $('#cf-pos').innerHTML = `<b>Round ${r}</b> <span>of ${c.h}</span>${times > 1 ? `<span class="dot">·</span><span>pass ${pass} of ${times}</span>` : ''}<span class="dot">·</span><b>${done ? 'Round complete' : 'Stitch ' + c.c}</b>${done ? '' : `<span> of ${rw}</span>`}${!done && CF.chart && CF.chart.rep && cfRepAt(r, c.c) ? `<span class="dot">·</span><span>repeat ${cfRepAt(r, c.c).n}${cfRepFixed() ? ' of ' + cfRepAt(r, c.c).of : ''}</span>` : ''}`;
   const runs = $('#cf-runs');
   runs.innerHTML = done ? `<div class="cf-hint">${fin ? 'That was the last round of the chart.' : (times > 1 && pass < times ? `Pass ${pass} of ${times} worked. Tap Round done to start pass ${pass + 1} of this round.` : 'Every stitch in this round is worked. Tap Round done.')}</div>` :
     (CF.chart && CF.chart.rep && cfAtRepeatEnd(r, c.c) ? `<div class="cf-rep"><span><b>End of the repeat</b>Work it again, or carry on?</span><button class="btn dark" data-cf="repeat">↻ Repeat</button><button class="btn" data-cf="cont">Continue →</button></div>` : '') +
@@ -414,8 +421,8 @@ function cfMenu() {
   openDialog(`<h2>Chart settings</h2>
     <div class="field"><span>Go to round (sets the section's row to match)</span><input id="cf-gr" type="number" min="1" max="${c.h}" value="${c.r}"></div>
     <div class="field"><span>This section starts at chart round</span><input id="cf-go" type="number" min="1" max="${c.h}" value="${cfOff() + 1}"></div>
-    ${CF.chart ? `<div class="label" style="margin:2px 0 6px">Part of the chart repeats? Count stitches from the right edge, as on the printed chart. When you reach the end of the repeat you choose to repeat it again or continue. Leave blank if nothing repeats.</div>
-      <div class="cf-fields3"><label class="field"><span>Repeat from stitch</span><input id="cf-ra" type="number" min="1" max="${c.w}" value="${CF.chart.rep ? CF.chart.rep.a : ''}"></label><label class="field"><span>to stitch</span><input id="cf-rb" type="number" min="1" max="${c.w}" value="${CF.chart.rep ? CF.chart.rep.b : ''}"></label></div>` : ''}
+    ${CF.chart ? `<button class="btn" style="width:100%;margin:2px 0 8px" data-cf="reppick">${CF.chart.rep ? 'Redraw the repeat on the chart…' : 'Draw the repeat on the chart…'}</button><div class="label" style="margin:2px 0 6px">Part of the chart repeats? Count stitches from the right edge, as on the printed chart. Give the number of times (the “×13” on the chart) and every round is laid out in full; leave it blank to choose to repeat or continue each time you reach the end. Leave the stitches blank if nothing repeats.</div>
+      <div class="cf-fields3"><label class="field"><span>Repeat from stitch</span><input id="cf-ra" type="number" min="1" max="${c.w}" value="${CF.chart.rep ? CF.chart.rep.a : ''}"></label><label class="field"><span>to stitch</span><input id="cf-rb" type="number" min="1" max="${c.w}" value="${CF.chart.rep ? CF.chart.rep.b : ''}"></label><label class="field"><span>times</span><input id="cf-rn" type="number" min="2" max="99" placeholder="ask" value="${CF.chart.rep && CF.chart.rep.n ? CF.chart.rep.n : ''}"></label></div>` : ''}
     ${CF.chart ? `<label class="field"><span>Work each round this many times before the next (e.g. raglan increases)</span><input id="cf-times" type="number" min="1" max="99" value="${c.times || 1}"></label>` : ''}
     ${CF.chart ? '' : `<label style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="cf-gflat" ${c.flat ? 'checked' : ''}> Knit back and forth (even rows read left to right)</label>
     <div class="cf-fields3"><label class="field"><span>Dark squares</span><input id="cf-gd" value="${esc(nm.d)}"></label><label class="field"><span>Light squares</span><input id="cf-gl" value="${esc(nm.l)}"></label><label class="field"><span>Light with a mark</span><input id="cf-gm" value="${esc(nm.m)}"></label></div>`}
@@ -549,12 +556,16 @@ document.addEventListener('click', e => {
       if (CF.chart) {
         c.times = clamp(parseInt($('#cf-times').value) || 1, 1, 99);
         const a = parseInt($('#cf-ra').value), b = parseInt($('#cf-rb').value), old = JSON.stringify(CF.chart.rep || null);
-        if (a >= 1 && b >= a && b <= c.w) CF.chart.rep = { a, b }; else delete CF.chart.rep;
+        const n = parseInt($('#cf-rn').value); if (a >= 1 && b >= a && b <= c.w) CF.chart.rep = n >= 2 ? { a, b, n: Math.min(99, n) } : { a, b }; else delete CF.chart.rep;
         if (JSON.stringify(CF.chart.rep || null) !== old) { CF.shaped = !!CF.chart.rep || CF.chart.sym.some(row => row.includes('ns')); CF.rcache = {}; CF.rseg = {}; c.c = 1; c.rn = 1; }
       }
       if (!CF.chart) { c.flat = $('#cf-gflat').checked; c.names = { d: $('#cf-gd').value.trim() || 'Dark', l: $('#cf-gl').value.trim() || 'Light', m: $('#cf-gm').value.trim() || 'Light +' }; }
       save(); closeDialog(); return cfDraw();
     }
+    if (k === 'reppick') return repPicker(CF.chart, r => {
+      if (r !== undefined) { const n = CF.chart.rep && CF.chart.rep.n; if (r) CF.chart.rep = n ? { ...r, n } : r; else delete CF.chart.rep; CF.shaped = !!CF.chart.rep || CF.chart.sym.some(row => row.includes('ns')); CF.rcache = {}; CF.rseg = {}; c.c = 1; c.rn = 1; save(); cfDraw(); }
+      cfMenu();
+    });
     if (k === 'repeat') { const s = cfSeg(c.r); c.rn = (c.rn || 1) + 1; c.c = s.s + s.len * (c.rn - 1) + 1; save(); return cfDraw(); }
     if (k === 'cont') { c.c = Math.min(c.c + 1, cfRW(c.r) + 1); save(); return cfDraw(); }
     if (k === 'convert') return cfConvertDialog();

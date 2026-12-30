@@ -416,8 +416,10 @@ function pwView() {
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="pw-color" ${W.skipColor ? 'checked' : ''}> Skip coloured text (notes and headings)</label>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="pw-show" ${W.showRows ? 'checked' : ''}> Outline the rows it found, so you can check them</label>
     <label class="field"><span>A row starts with these words (comma-separated)</span><input id="pw-key" value="${esc(W.rowKey)}"></label>`;
-  const foot = `${st > 1 ? '<button class="btn" data-pv="pwprev">‹ Back</button>' : '<button class="btn" data-pv="pwclose">Cancel</button>'}${st < PW_STEPS ? '<button class="btn dark" data-pv="pwnext">Next</button>' : '<button class="btn dark" data-pv="pwfinish">Finish</button>'}`;
-  pwShell(`Pattern setup · step ${st} of ${PW_STEPS}`, body, foot);
+  const NAMES = ['Name', 'Pages', 'Key and size', 'Charts', 'Reading'];
+  const head = `<div class="wz-top" style="margin:0 0 6px"><div class="eyebrow" style="margin:0 4px">Step ${st} of ${PW_STEPS}</div><div class="wz-dots" role="list">${NAMES.map((n, k) => `<button class="${k + 1 === st ? 'on' : k + 1 < st ? 'done' : ''}" data-pv="pwgoto" data-i="${k + 1}" aria-label="${n}"></button>`).join('')}</div></div><h2 style="margin:0 4px 12px;font-family:var(--serif,inherit)">${NAMES[st - 1]}</h2>`;
+  const foot = `<button class="btn" data-pv="pwclose">Cancel</button><button class="btn" data-pv="pwprev" ${st > 1 ? '' : 'disabled'}>Back</button>${st < PW_STEPS ? '<button class="btn" data-pv="pwfinish" style="color:var(--action);font-weight:600">Save</button><button class="btn dark" data-pv="pwnext">Next</button>' : '<button class="btn dark" data-pv="pwfinish">Save changes</button>'}`;
+  pwShell('Pattern setup', head + body, foot);
 }
 // the charts that belong to this pattern: made from its pages, or linked to them
 function pvPatCharts() {
@@ -524,7 +526,7 @@ function pvAction(k, el) {
     repstop: () => { const L = pat.loop, steps = pvSteps(); if (!L || !steps) return; pat.loop = null; pvMark().ix = clamp(L.exitIx, 0, steps.length - 1); pvBand(); save(); pvVisible(); },
     timer: () => { startSession(PV.p.id, selectedSection(PV.p)); pvBar(); },
     settings: pvSettings, setup: pvWizard, charts: pvChartTools, pwclose: pvDismiss, chartnew: () => { pvDismiss(); followOpen(); }, chartmark: () => { pvDismiss(); go.chartmode(); },
-    pwnext: () => pwStep(1), pwprev: () => pwStep(-1), pwfinish: () => { pwRead(); pwApply(); pvDismiss(); }, pwchart: pwChart,
+    pwgoto: () => { pwRead(); PW.step = clamp(+el.dataset.i, 1, PW_STEPS); pwView(); }, pwnext: () => pwStep(1), pwprev: () => pwStep(-1), pwfinish: () => { pwRead(); pwApply(); pvDismiss(); }, pwchart: pwChart,
     suptab: () => { document.querySelectorAll('.sup').forEach(d => { d.style.display = d.dataset.p === el.dataset.t ? '' : 'none'; }); document.querySelectorAll('[data-pv=suptab]').forEach(b => b.classList.toggle('on', b === el)); },
     savesettings: pvSaveSettings, key: pvKey, finish: finishDialog,
     pause: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); pvBar(); },

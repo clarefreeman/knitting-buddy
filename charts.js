@@ -17,7 +17,7 @@ const SYMS = [
   { id: 'm1rp', label: 'Make 1 right, purled (M1-Rp)', rs: 'M1-Rp', ws: 'M1-Rp' },
   { id: 'gsr', label: 'German short row (GSR)', rs: 'GSR', ws: 'GSR' },
   // cables: one square per stitch it crosses; a 3/3 cable (C3F) is six squares of the same symbol
-  ...[1, 2, 3, 4].flatMap(h => [{ id: 'cf' + h, label: `Cable ${h}/${h} front (C${h}F, ${2 * h} sts)`, rs: `C${h}F`, ws: `C${h}F`, span: 2 * h, dir: 'f' }, { id: 'cb' + h, label: `Cable ${h}/${h} back (C${h}B, ${2 * h} sts)`, rs: `C${h}B`, ws: `C${h}B`, span: 2 * h, dir: 'b' }]),
+  ...[1, 2, 3, 4, 5, 6].flatMap(h => [{ id: 'cf' + h, label: `Cable ${h}/${h} front (C${h}F, ${2 * h} sts)`, rs: `C${h}F`, ws: `C${h}F`, span: 2 * h, dir: 'f' }, { id: 'cb' + h, label: `Cable ${h}/${h} back (C${h}B, ${2 * h} sts)`, rs: `C${h}B`, ws: `C${h}B`, span: 2 * h, dir: 'b' }]),
   { id: 'ns', label: 'No stitch', rs: '', ws: '' }
 ];
 const DEFAULT_COLORS = ['#f8f4ec', '#222433', '#7c94f8', '#f5bb49', '#ed6c34', '#de76b9', '#367272', '#4b1434']; // cream, black, blue, yellow, red, pink, phthalo, aubergine
@@ -152,14 +152,20 @@ function chTools() {
 // the pattern page this chart was read from, laid over the squares so edits can be checked against it
 function chOvSrc() {
   if (typeof cfSource !== 'function') return null; const s = cfSource(CH.p, CH.ch); if (!s) return null;
+  if (s.cells) return { ...s, g: null };
   const g = s.geo || (s.pat.cf && s.pat.cf[s.page]); return g && g.w === CH.ch.w && g.h === CH.ch.h ? { ...s, g } : null;
+}
+// one square of a chart that was put together from pieces: the bit of the printed page it came from (j counts from the top of the chart)
+function chOvCell(x, o, src, w, j, i, X, Y, cs) {
+  const k = (j * w + i) * 3, pi = src.cells[k]; if (pi < 0) return; const pc = src.pieces[pi], W = o.width, H = o.height, ci = src.cells[k + 1], cj = src.cells[k + 2];
+  x.drawImage(o, (pc[0] + ci * pc[2]) * W, (pc[1] + cj * pc[3]) * H, pc[2] * W, pc[3] * H, X, Y, cs, cs);
 }
 async function chOvLoad() {
   const s = chOvSrc(); if (!s || (CH.ovCv && CH.ovCv.k === s.pat.id + ':' + s.page)) return;
   const rec = await idb.get(s.pat.id); if (!rec) return; let cv;
   if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page, s.pat); }
   else { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(rec.blob); }); cv = cfImgCanvas(im); }
-  CH.ovCv = { k: s.pat.id + ':' + s.page, cv, g: s.g };
+  CH.ovCv = { k: s.pat.id + ':' + s.page, cv, g: s.g, src: s.cells ? s : null };
 }
 function chDraw() {
   const { ch, cs } = CH, cv = $('#ch-canvas'); if (!cv) return;
@@ -172,7 +178,8 @@ function chDraw() {
     x.fillStyle = color; x.fillRect(X, Y, cs, cs);
     drawSym(x, ch.sym[r][c], X, Y, cs, lum(color) < 140 ? '#ffffff' : '#222433');
   }
-  if (CH.ov && CH.ovCv) { const o = CH.ovCv.cv, g = CH.ovCv.g, W = o.width, H = o.height; x.save(); x.globalAlpha = CH.ov === 2 ? 1 : .5; x.drawImage(o, g.fx0 * W, g.fy0 * H, (g.fx1 - g.fx0) * W, (g.fy1 - g.fy0) * H, MG.l, MG.t, ch.w * cs, ch.h * cs); x.restore(); }
+  if (CH.ov && CH.ovCv && CH.ovCv.src) { x.save(); x.globalAlpha = CH.ov === 2 ? 1 : .5; for (let j = 0; j < ch.h; j++) for (let c = 0; c < ch.w; c++) chOvCell(x, CH.ovCv.cv, CH.ovCv.src, ch.w, j, c, MG.l + c * cs, MG.t + j * cs, cs); x.restore(); }
+  else if (CH.ov && CH.ovCv) { const o = CH.ovCv.cv, g = CH.ovCv.g, W = o.width, H = o.height; x.save(); x.globalAlpha = CH.ov === 2 ? 1 : .5; x.drawImage(o, g.fx0 * W, g.fy0 * H, (g.fx1 - g.fx0) * W, (g.fy1 - g.fy0) * H, MG.l, MG.t, ch.w * cs, ch.h * cs); x.restore(); }
   if (ch.rep) { x.save(); x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); for (const c of [ch.w - ch.rep.b, ch.w - ch.rep.a + 1]) { const X = MG.l + c * cs + .5; x.moveTo(X, MG.t - 4); x.lineTo(X, MG.t + ch.h * cs + 4); } x.stroke(); x.restore(); }
   x.strokeStyle = '#d5cdbb'; x.lineWidth = 1; x.beginPath();
   for (let c = 0; c <= ch.w; c++) { x.moveTo(MG.l + c * cs + .5, MG.t); x.lineTo(MG.l + c * cs + .5, MG.t + ch.h * cs); }
@@ -203,23 +210,27 @@ function chDraw() {
 
 // ---------- written instructions ----------
 function rowText(ch, r) {
-  const rs = isRS(ch, r), rtl = rs, cells = [];
-  for (let c = 0; c < ch.w; c++) cells.push([ch.sym[r][c], ch.col[r][c]]);
-  if (ch.rep) { // before the repeat, the repeat × n, after it, in the order the row is worked
-    const c0 = ch.w - ch.rep.b, c1 = ch.w - ch.rep.a, aft = cells.slice(0, c0), mid = cells.slice(c0, c1 + 1), bef = cells.slice(c1 + 1), many = a => a;
-    const F = rtl ? [...bef.slice().reverse(), ...many(mid.slice().reverse()), ...aft.slice().reverse()] : [...aft, ...many(mid), ...bef];
-    cells.length = 0; cells.push(...(rtl ? F.reverse() : F)); // the line below turns a right-to-left row the right way round
-  }
-  if (rtl) cells.reverse();
-  const colorwork = ch.col.some(row => row.some(v => v));
-  const live = cells.filter(c => c[0] !== 'ns'), tok = [];
-  for (let i = 0; i < live.length;) { // a cable is one instruction over several squares: a run of six C3F squares is two cables
-    const [s, col] = live[i], d = SYMS.find(x => x.id === s), t = (rs ? d.rs : d.ws) + (colorwork ? ' ' + LETTERS[col] : '');
-    if (d.span > 1) { let n = 1; while (i + n < live.length && live[i + n][0] === s && live[i + n][1] === col) n++; for (let q = 0; q < Math.max(1, Math.round(n / d.span)); q++) tok.push(t); i += n; } else { tok.push(t); i++; }
-  }
-  const runs = []; tok.forEach(t => { const l = runs[runs.length - 1]; if (l && l[0] === t) l[1]++; else runs.push([t, 1]); });
-  const text = runs.map(([t, n]) => { const [a, ...rest] = t.split(' '); return a + (n > 1 ? n : '') + (rest.length ? ' (' + rest.join(' ') + ')' : ''); }).join(', ');
-  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (ch.rep ? ` · repeat stitches ${ch.rep.a}–${ch.rep.b} as needed` : ''), sts: live.length };
+  const rs = isRS(ch, r), rtl = rs, colorwork = ch.col.some(row => row.some(v => v));
+  const cells = []; for (let c = 0; c < ch.w; c++) cells.push([ch.sym[r][c], ch.col[r][c]]);
+  // the row in the order it is worked, in up to three parts: before the repeat, the repeat, after it
+  const work = a => (rtl ? a.slice().reverse() : a), R = ch.rep, c0 = R ? ch.w - R.b : 0, c1 = R ? ch.w - R.a : -1;
+  const parts = R ? (rtl ? [cells.slice(c1 + 1), cells.slice(c0, c1 + 1), cells.slice(0, c0)].map(work) : [cells.slice(0, c0), cells.slice(c0, c1 + 1), cells.slice(c1 + 1)]) : [work(cells), [], []];
+  const fixed = R && R.n > 1;
+  const say = list => { // a cable is one instruction over several squares: a run of six C3F squares is two cables
+    const live = list.filter(c => c[0] !== 'ns'), tok = [];
+    for (let i = 0; i < live.length;) {
+      const [s, col] = live[i], d = SYMS.find(x => x.id === s), t = (rs ? d.rs : d.ws) + (colorwork ? ' ' + LETTERS[col] : '');
+      if (d.span > 1) { let n = 1; while (i + n < live.length && live[i + n][0] === s && live[i + n][1] === col) n++; for (let q = 0; q < Math.max(1, Math.round(n / d.span)); q++) tok.push(t); i += n; } else { tok.push(t); i++; }
+    }
+    const runs = []; tok.forEach(t => { const l = runs[runs.length - 1]; if (l && l[0] === t) l[1]++; else runs.push([t, 1]); });
+    return { text: runs.map(([t, n]) => { const [a, ...rest] = t.split(' '); return a + (n > 1 ? n : '') + (rest.length ? ' (' + rest.join(' ') + ')' : ''); }).join(', '), n: live.length };
+  };
+  const [A, M, B] = parts.map(say);
+  let text, sts;
+  if (fixed) { // with a set number of repeats the row is written out: before, (the repeat) × n, after
+    text = [A.text, M.text ? `(${M.text}) × ${R.n}` : '', B.text].filter(Boolean).join(', '); sts = A.n + M.n * R.n + B.n;
+  } else { text = say(parts[0].concat(parts[1], parts[2])); sts = text.n; text = text.text; }
+  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (R && !fixed ? ` · repeat stitches ${R.a}–${R.b} as needed` : ''), sts };
 }
 // the marks on a row, in the order you meet them: stitch numbers count the way you work the row (right to left on right-side rows)
 function markText(ch, r) {
@@ -269,8 +280,8 @@ function chDialog(p, ch) {
     <div class="two"><label class="field"><span>Stitches wide</span><input id="c-w" type="number" min="1" max="400" value="${ch ? ch.w : 20}"></label>
     <label class="field"><span>Rows tall</span><input id="c-h" type="number" min="1" max="400" value="${ch ? ch.h : 20}"></label></div>
     <label class="field"><span>Worked</span><select id="c-round"><option value="0" ${ch && !ch.round ? 'selected' : ''}>Flat (RS right-to-left, WS left-to-right)</option><option value="1" ${ch && ch.round ? 'selected' : ''}>In the round (every row right-to-left)</option></select></label>
-    ${ch ? `<div class="label" style="margin:4px 0 6px">Part of the chart repeats? Count stitches from the right edge, as on the printed chart. When following, you choose to repeat it again or continue each time you reach its end. Leave blank if nothing repeats.</div>
-    <div class="cf-fields3"><label class="field"><span>Repeat from stitch</span><input id="c-ra" type="number" min="1" value="${ch.rep ? ch.rep.a : ''}"></label><label class="field"><span>to stitch</span><input id="c-rb" type="number" min="1" value="${ch.rep ? ch.rep.b : ''}"></label></div>` : ''}
+    ${ch ? `<button class="btn" style="width:100%;margin:4px 0 8px" data-ch="reppick" data-pid="${p.id}" data-id="${ch.id}">${ch.rep ? 'Redraw the repeat on the chart…' : 'Draw the repeat on the chart…'}</button><div class="label" style="margin:4px 0 6px">Part of the chart repeats? Count stitches from the right edge, as on the printed chart. When following, you choose to repeat it again or continue each time you reach its end. Leave blank if nothing repeats.</div>
+    <div class="cf-fields3"><label class="field"><span>Repeat from stitch</span><input id="c-ra" type="number" min="1" value="${ch.rep ? ch.rep.a : ''}"></label><label class="field"><span>to stitch</span><input id="c-rb" type="number" min="1" value="${ch.rep ? ch.rep.b : ''}"></label><label class="field"><span>times</span><input id="c-rn" type="number" min="2" max="99" placeholder="ask" value="${ch.rep && ch.rep.n ? ch.rep.n : ''}"></label></div>` : ''}
     <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-ch="save" data-pid="${p.id}" data-id="${ch ? ch.id : ''}">Save</button></div>
     ${ch ? `<button class="btn" style="margin-top:10px;width:100%" data-ch="clear" data-pid="${p.id}" data-id="${ch.id}">Reset progress</button><button class="btn danger sm" style="margin-top:10px;width:100%" data-ch="delete" data-pid="${p.id}" data-id="${ch.id}">Delete chart</button>` : ''}`);
 }
@@ -279,13 +290,14 @@ function chAction(el) {
   const k = el.dataset.ch, d = el.dataset;
   const tools = () => { chTools(); chSync(); };
   const A = {
+    reppick: () => { const p = getProject(d.pid), ch = p.charts.find(x => x.id === d.id); repPicker(ch, r => { if (r !== undefined) { const n = ch.rep && ch.rep.n; if (r) ch.rep = n ? { ...r, n } : r; else delete ch.rep; save(); if (CH && CH.ch === ch) chRenderAll(); } chDialog(p, ch); }); },
     new: () => chDialog(getProject(d.pid), null),
     settings: () => chDialog(CH.p, CH.ch),
     save: () => {
       const p = getProject(d.pid), w = clampInt($('#c-w').value, 1, 400), h = clampInt($('#c-h').value, 1, 400), name = $('#c-name').value.trim() || 'Chart', round = $('#c-round').value === '1';
       p.charts = p.charts || [];
       if (d.id) { const ch = p.charts.find(c => c.id === d.id); ch.name = name; ch.round = round; if (w !== ch.w || h !== ch.h) resizeChart(ch, w, h);
-        const ra = parseInt($('#c-ra').value), rb = parseInt($('#c-rb').value); if (ra >= 1 && rb >= ra && rb <= ch.w) ch.rep = { a: ra, b: rb }; else delete ch.rep; save(); closeDialog(); if (CH && CH.ch === ch) chRenderAll(); else render(); }
+        const ra = parseInt($('#c-ra').value), rb = parseInt($('#c-rb').value); if (ra >= 1 && rb >= ra && rb <= ch.w) { const rn = parseInt($('#c-rn').value); ch.rep = rn >= 2 ? { a: ra, b: rb, n: Math.min(99, rn) } : { a: ra, b: rb }; } else delete ch.rep; save(); closeDialog(); if (CH && CH.ch === ch) chRenderAll(); else render(); }
       else { const ch = newChart(name, w, h, round, chPalette(p)); p.charts.push(ch); save(); closeDialog(); location.hash = '#/chart/' + p.id + '/' + ch.id; }
     },
     clear: () => { const ch = getProject(d.pid).charts.find(c => c.id === d.id); ch.done = 0; ch.col_ = 0; save(); closeDialog(); if (CH) chSync(true); },
@@ -358,3 +370,56 @@ document.addEventListener('input', e => {
   const dot = document.querySelector(`[data-ch="linekind"][data-k="${k}"] i`); if (dot) dot.style.background = e.target.value;
 });
 document.addEventListener('change', e => { if (e.target.dataset.mcolor !== undefined) save(); });
+
+// ---------- draw the repeat on the chart ----------
+// Shows the whole chart; drag a box over the part that repeats. The box's width gives the stitches (counted from the right edge, like the printed chart).
+// done(rep) gets { a, b }, null to remove the repeat, or undefined if cancelled.
+function repPicker(ch, done) {
+  closeDialog(); document.getElementById('rp')?.remove();
+  let sel = ch.rep ? { c0: ch.w - ch.rep.b, c1: ch.w - ch.rep.a, r0: 0, r1: ch.h - 1 } : null, zoom = 1, mode = 'draw', drag = null;
+  const d = document.createElement('div'); d.id = 'rp'; d.className = 'cf'; d.style.zIndex = 95;
+  d.innerHTML = `<div class="cf-top"><button class="btn sm" data-rp="cancel">‹ Cancel</button><b>Mark the repeat</b><span></span></div>
+    <div class="label" style="margin:0 2px 8px">Drag a box over the part that repeats. It repeats on every round, so only the width counts. Use Scroll to move around when zoomed in.</div>
+    <div class="seg" style="margin:0 0 8px"><button class="on" data-rp="draw">Draw</button><button data-rp="scroll">Scroll</button><button data-rp="zout" aria-label="Zoom out">−</button><button data-rp="zin" aria-label="Zoom in">+</button></div>
+    <div class="cf-scroll" id="rp-frame" style="background:#fbf8f1;border:1px solid var(--line);border-radius:10px;padding:0"><canvas id="rp-cv" style="display:block;touch-action:none"></canvas></div>
+    <div class="label" id="rp-read" style="margin:8px 2px 0"></div>
+    <div class="btns" style="padding-top:8px;flex-wrap:nowrap;gap:8px"><button class="btn" style="flex:1" data-rp="clear">No repeat</button><button class="btn dark" style="flex:1.5" id="rp-use" data-rp="use">Use this repeat</button></div>`;
+  document.body.appendChild(d);
+  const frame = d.querySelector('#rp-frame'), cv = d.querySelector('#rp-cv'), read = d.querySelector('#rp-read'), use = d.querySelector('#rp-use');
+  const gl = 26, gt = 18, geo = () => { const avail = frame.clientWidth - gl - 2, cs0 = Math.min(34, avail / ch.w); return { cs: cs0 * zoom }; };
+  function draw() {
+    const { cs } = geo(), W = Math.ceil(gl + ch.w * cs + 2), H = Math.ceil(gt + ch.h * cs + 2), dpr = Math.min(2, window.devicePixelRatio || 1, 4096 / Math.max(W, H));
+    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const x = cv.getContext('2d'); x.scale(dpr, dpr); x.fillStyle = '#fbf8f1'; x.fillRect(0, 0, W, H);
+    for (let jj = 0; jj < ch.h; jj++) for (let cc = 0; cc < ch.w; cc++) {
+      const r = ch.h - 1 - jj, X = gl + cc * cs, Y = gt + jj * cs, col = ch.colors[ch.col[r][cc]] || '#fff';
+      x.fillStyle = col; x.fillRect(X, Y, cs, cs); drawSym(x, ch.sym[r][cc], X, Y, cs, lum(col) < 140 ? '#ffffff' : '#222433');
+    }
+    if (cs >= 6) { x.strokeStyle = 'rgba(80,70,50,.28)'; x.lineWidth = 1; x.beginPath(); for (let cc = 0; cc <= ch.w; cc++) { x.moveTo(gl + cc * cs + .5, gt); x.lineTo(gl + cc * cs + .5, gt + ch.h * cs); } for (let jj = 0; jj <= ch.h; jj++) { x.moveTo(gl, gt + jj * cs + .5); x.lineTo(gl + ch.w * cs, gt + jj * cs + .5); } x.stroke(); }
+    x.fillStyle = '#52584c'; x.font = `500 ${Math.min(12, Math.max(8, cs * .7))}px Instrument Sans, system-ui, sans-serif`; x.textBaseline = 'middle';
+    x.textAlign = 'center'; const step = cs >= 16 ? 5 : cs >= 8 ? 10 : 20; for (let cc = 0; cc < ch.w; cc++) { const k = ch.w - cc; if (k === 1 || k % step === 0) x.fillText(k, gl + (cc + .5) * cs, gt / 2 + 1); }
+    x.textAlign = 'right'; const rs = cs >= 16 ? 5 : cs >= 8 ? 10 : 20; for (let jj = 0; jj < ch.h; jj++) { const rr = ch.h - jj; if (rr === 1 || rr % rs === 0) x.fillText(rr, gl - 4, gt + (jj + .5) * cs); }
+    if (sel) {
+      const xa = gl + sel.c0 * cs, wd = (sel.c1 - sel.c0 + 1) * cs;
+      x.fillStyle = 'rgba(237,108,52,.14)'; x.fillRect(xa, gt, wd, ch.h * cs);
+      x.strokeStyle = '#ed6c34'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.moveTo(xa, gt); x.lineTo(xa, gt + ch.h * cs); x.moveTo(xa + wd, gt); x.lineTo(xa + wd, gt + ch.h * cs); x.stroke(); x.setLineDash([]);
+      x.lineWidth = 3; x.strokeRect(xa + 1.5, gt + sel.r0 * cs + 1.5, wd - 3, (sel.r1 - sel.r0 + 1) * cs - 3);
+    }
+    read.innerHTML = sel ? `Repeat: stitches <b>${ch.w - sel.c1}–${ch.w - sel.c0}</b> from the right edge · <b>${sel.c1 - sel.c0 + 1}</b> stitch${sel.c1 === sel.c0 ? '' : 'es'} wide.` : 'Nothing marked yet.';
+    use.disabled = !sel; use.style.opacity = sel ? 1 : .4;
+  }
+  const at = e => { const { cs } = geo(), q = cv.getBoundingClientRect(); return { c: Math.max(0, Math.min(ch.w - 1, Math.floor((e.clientX - q.left - gl) / cs))), r: Math.max(0, Math.min(ch.h - 1, Math.floor((e.clientY - q.top - gt) / cs))) }; };
+  cv.addEventListener('pointerdown', e => { if (mode !== 'draw') return; e.preventDefault(); cv.setPointerCapture(e.pointerId); const q = at(e); drag = q; sel = { c0: q.c, c1: q.c, r0: q.r, r1: q.r }; draw(); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; const q = at(e); sel = { c0: Math.min(drag.c, q.c), c1: Math.max(drag.c, q.c), r0: Math.min(drag.r, q.r), r1: Math.max(drag.r, q.r) }; draw(); });
+  const end = () => { drag = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  const close = v => { d.remove(); done(v); };
+  d.addEventListener('click', e => {
+    const b = e.target.closest('[data-rp]'); if (!b) return; const a = b.dataset.rp;
+    if (a === 'cancel') return close(undefined);
+    if (a === 'clear') return close(null);
+    if (a === 'use') return sel && close({ a: ch.w - sel.c1, b: ch.w - sel.c0 });
+    if (a === 'draw' || a === 'scroll') { mode = a; cv.style.touchAction = a === 'draw' ? 'none' : 'auto'; d.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x.dataset.rp === a)); return; }
+    if (a === 'zin' || a === 'zout') { zoom = Math.max(1, Math.min(8, a === 'zin' ? zoom * 1.5 : zoom / 1.5)); draw(); }
+  });
+  draw();
+}
