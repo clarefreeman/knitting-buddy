@@ -8,9 +8,16 @@ const SYMS = [
   { id: 'k2tog', label: 'K2tog (leans right)', rs: 'k2tog', ws: 'p2tog' },
   { id: 'ssk', label: 'SSK (leans left)', rs: 'ssk', ws: 'ssp' },
   { id: 'm1', label: 'Make 1', rs: 'm1', ws: 'm1' },
-  { id: 'm1l', label: 'Make 1 left (M1L)', rs: 'm1L', ws: 'm1L' },
-  { id: 'm1r', label: 'Make 1 right (M1R)', rs: 'm1R', ws: 'm1R' },
+  { id: 'm1l', label: 'Make 1 left (M1-L)', rs: 'M1-L', ws: 'M1-L' },
+  { id: 'm1r', label: 'Make 1 right (M1-R)', rs: 'M1-R', ws: 'M1-R' },
   { id: 'sl', label: 'Slip', rs: 'sl1', ws: 'sl1 wyif' },
+  { id: 'p2tog', label: 'P2tog', rs: 'p2tog', ws: 'k2tog' },
+  { id: 'ssp', label: 'SSP', rs: 'ssp', ws: 'ssk' },
+  { id: 'm1lp', label: 'Make 1 left, purled (M1-Lp)', rs: 'M1-Lp', ws: 'M1-Lp' },
+  { id: 'm1rp', label: 'Make 1 right, purled (M1-Rp)', rs: 'M1-Rp', ws: 'M1-Rp' },
+  { id: 'gsr', label: 'German short row (GSR)', rs: 'GSR', ws: 'GSR' },
+  // cables: one square per stitch it crosses; a 3/3 cable (C3F) is six squares of the same symbol
+  ...[1, 2, 3, 4].flatMap(h => [{ id: 'cf' + h, label: `Cable ${h}/${h} front (C${h}F, ${2 * h} sts)`, rs: `C${h}F`, ws: `C${h}F`, span: 2 * h, dir: 'f' }, { id: 'cb' + h, label: `Cable ${h}/${h} back (C${h}B, ${2 * h} sts)`, rs: `C${h}B`, ws: `C${h}B`, span: 2 * h, dir: 'b' }]),
   { id: 'ns', label: 'No stitch', rs: '', ws: '' }
 ];
 const DEFAULT_COLORS = ['#f8f4ec', '#222433', '#7c94f8', '#f5bb49', '#ed6c34', '#de76b9', '#367272', '#4b1434']; // cream, black, blue, yellow, red, pink, phthalo, aubergine
@@ -75,7 +82,14 @@ function drawSym(x, id, X, Y, s, ink) {
   else if (id === 'm1') { x.beginPath(); x.moveTo(cx, Y + m); x.lineTo(cx, Y + s - m); x.moveTo(X + m, cy); x.lineTo(X + s - m, cy); x.stroke(); }
   else if (id === 'm1l') { x.beginPath(); x.moveTo(X + m, Y + m); x.lineTo(X + s - m, Y + s - m); x.stroke(); x.beginPath(); x.arc(X + s * .3, Y + s * .78, s * .1, 0, 7); x.fill(); }
   else if (id === 'm1r') { x.beginPath(); x.moveTo(X + m, Y + s - m); x.lineTo(X + s - m, Y + m); x.stroke(); x.beginPath(); x.arc(X + s * .7, Y + s * .78, s * .1, 0, 7); x.fill(); }
+  else if (id === 'gsr') { x.fillRect(X + s * .2, Y + s * .2, s * .6, s * .6); }
   else if (id === 'sl') { x.beginPath(); x.moveTo(X + m, Y + m); x.lineTo(cx, Y + s - m); x.lineTo(X + s - m, Y + m); x.stroke(); }
+  else if (id === 'p2tog' || id === 'ssp') { x.beginPath(); id === 'p2tog' ? (x.moveTo(X + m, Y + s - m), x.lineTo(X + s - m, Y + m)) : (x.moveTo(X + m, Y + m), x.lineTo(X + s - m, Y + s - m)); x.stroke(); x.beginPath(); x.arc(cx, id === 'p2tog' ? Y + s * .8 : Y + s * .8, s * .09, 0, 7); x.fill(); }
+  else if (id === 'm1lp' || id === 'm1rp') { x.beginPath(); id === 'm1rp' ? (x.moveTo(X + m, Y + s - m), x.lineTo(X + s - m, Y + m)) : (x.moveTo(X + m, Y + m), x.lineTo(X + s - m, Y + s - m)); x.stroke(); x.beginPath(); x.arc(cx, Y + s * .8, s * .1, 0, 7); x.fill(); x.beginPath(); x.arc(cx, Y + s * .2, s * .1, 0, 7); x.fill(); }
+  else if (/^c[fb]\d$/.test(id)) { // a band across the squares with a slant: leaning up to the right is a front cable, down to the right a back cable
+    x.beginPath(); x.moveTo(X, Y + m); x.lineTo(X + s, Y + m); x.moveTo(X, Y + s - m); x.lineTo(X + s, Y + s - m); x.stroke();
+    x.beginPath(); id[1] === 'f' ? (x.moveTo(X + m, Y + s - m), x.lineTo(X + s - m, Y + m)) : (x.moveTo(X + m, Y + m), x.lineTo(X + s - m, Y + s - m)); x.stroke();
+    if (s >= 40) { x.font = '600 ' + Math.round(s * .27) + 'px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(id[2], id[1] === 'f' ? X + s * .27 : X + s * .73, Y + s * .47); } }
   else if (id === 'ns') { x.fillStyle = '#d3cdbf'; x.fillRect(X, Y, s, s); x.strokeStyle = '#a6a198'; x.beginPath(); x.moveTo(X, Y + s); x.lineTo(X + s, Y); x.stroke(); }
   x.restore();
 }
@@ -143,7 +157,7 @@ function chOvSrc() {
 async function chOvLoad() {
   const s = chOvSrc(); if (!s || (CH.ovCv && CH.ovCv.k === s.pat.id + ':' + s.page)) return;
   const rec = await idb.get(s.pat.id); if (!rec) return; let cv;
-  if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page); }
+  if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page, s.pat); }
   else { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(rec.blob); }); cv = cfImgCanvas(im); }
   CH.ovCv = { k: s.pat.id + ':' + s.page, cv, g: s.g };
 }
@@ -198,10 +212,14 @@ function rowText(ch, r) {
   }
   if (rtl) cells.reverse();
   const colorwork = ch.col.some(row => row.some(v => v));
-  const tok = cells.filter(c => c[0] !== 'ns').map(([s, col]) => { const d = SYMS.find(x => x.id === s); return (rs ? d.rs : d.ws) + (colorwork ? ' ' + LETTERS[col] : ''); });
+  const live = cells.filter(c => c[0] !== 'ns'), tok = [];
+  for (let i = 0; i < live.length;) { // a cable is one instruction over several squares: a run of six C3F squares is two cables
+    const [s, col] = live[i], d = SYMS.find(x => x.id === s), t = (rs ? d.rs : d.ws) + (colorwork ? ' ' + LETTERS[col] : '');
+    if (d.span > 1) { let n = 1; while (i + n < live.length && live[i + n][0] === s && live[i + n][1] === col) n++; for (let q = 0; q < Math.max(1, Math.round(n / d.span)); q++) tok.push(t); i += n; } else { tok.push(t); i++; }
+  }
   const runs = []; tok.forEach(t => { const l = runs[runs.length - 1]; if (l && l[0] === t) l[1]++; else runs.push([t, 1]); });
   const text = runs.map(([t, n]) => { const [a, ...rest] = t.split(' '); return a + (n > 1 ? n : '') + (rest.length ? ' (' + rest.join(' ') + ')' : ''); }).join(', ');
-  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (ch.rep ? ` · repeat stitches ${ch.rep.a}–${ch.rep.b} as needed` : ''), sts: tok.length };
+  return { head: `Row ${r + 1}${ch.round ? '' : rs ? ' (RS)' : ' (WS)'}`, text: (text || '—') + (ch.rep ? ` · repeat stitches ${ch.rep.a}–${ch.rep.b} as needed` : ''), sts: live.length };
 }
 // the marks on a row, in the order you meet them: stitch numbers count the way you work the row (right to left on right-side rows)
 function markText(ch, r) {

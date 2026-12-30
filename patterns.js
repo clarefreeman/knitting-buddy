@@ -24,7 +24,7 @@ const loadPdfJs = () => window.pdfjsLib ? Promise.resolve() : (pdfReady = pdfRea
 
 function patternsCard(p) {
   const list = (p.patterns || []).map(pt => `<div class="list-item"><div style="min-width:0"><b>${esc(pt.name)}</b><div class="meta">${pt.type === 'pdf' ? 'PDF' : 'Image'}${pt.pages > 1 ? ' · ' + pt.pages + ' pages' : ''}${pt.page > 1 ? ' · page ' + pt.page : ''}</div></div>
-    <div style="display:flex;gap:6px"><a class="btn sm dark" href="#/pattern/${p.id}/${pt.id}">Open</a><button class="btn sm" data-act="del-pattern" data-pid="${p.id}" data-id="${pt.id}">Remove</button></div></div>`).join('');
+    <div style="display:flex;gap:6px"><a class="btn sm dark" href="#/pattern/${p.id}/${pt.id}">Open</a><button class="btn sm" data-act="setup-pattern" data-pid="${p.id}" data-id="${pt.id}">Setup</button><button class="btn sm" data-act="del-pattern" data-pid="${p.id}" data-id="${pt.id}">Remove</button></div></div>`).join('');
   return `<div class="eyebrow">Patterns</div><div class="card">${list || '<div class="label">Attach a PDF or a photo of your pattern to follow along with a row marker.</div>'}
     <label class="btn" style="margin-top:12px;width:100%;cursor:pointer">Add PDF or image<input type="file" accept="application/pdf,image/*" multiple hidden data-upload="${p.id}"></label></div>`;
 }
@@ -60,10 +60,10 @@ async function patternView(p, pat) {
     <div id="pv-sections"></div>
     <div class="pv-tools">
       ${pat.type === 'pdf' && p.sections.length ? `<div class="pv-grp"><button class="btn sm" data-pv="pages">Pages</button></div>` : ''}
-      ${pat.type === 'pdf' ? `<div class="pv-grp"><button class="btn sm" data-pv="prev">‹</button><span id="pv-page" class="label"></span><button class="btn sm" data-pv="next">›</button></div>` : ''}
+      ${pat.type === 'pdf' ? `<div class="pv-grp"><button class="btn sm" data-pv="rot" title="Turn this page a quarter" aria-label="Turn this page a quarter">⟳ Turn</button></div><div class="pv-grp"><button class="btn sm" data-pv="prev">‹</button><span id="pv-page" class="label"></span><button class="btn sm" data-pv="next">›</button></div>` : ''}
       <div class="pv-grp"><button class="btn sm" data-pv="zout">−</button><span class="label">Zoom</span><button class="btn sm" data-pv="zin">+</button></div>
       <div class="pv-grp" id="pv-free"><button class="btn sm" data-pv="hout">Thinner</button><button class="btn sm" data-pv="hin">Thicker</button></div>
-      <div class="pv-grp"><button class="btn sm" data-pv="focus" id="pv-focus" title="Focus: dim everything except the current row"></button><button class="btn sm" data-pv="auto" id="pv-auto" title="Auto-advance: move to the next page or row group by itself"></button><button class="btn sm" data-pv="viewchart" id="pv-vc" style="display:none" title="Follow the app chart made from this page">Follow chart</button><button class="btn sm" data-pv="follow" title="Follow a colorwork chart: magnifies it a few rounds at a time and reads the colour runs">Follow</button><button class="btn sm" data-pv="chartmode" id="pv-chart" title="Follow a printed chart: turns off row snapping on this page so you can size the marker to one chart row"></button><button class="btn sm" data-pv="key" id="pv-key" style="display:none">Key</button><button class="btn sm" data-pv="settings">Settings</button></div>
+      <div class="pv-grp"><button class="btn sm" data-pv="focus" id="pv-focus" title="Focus: dim everything except the current row"></button><button class="btn sm" data-pv="auto" id="pv-auto" title="Auto-advance: move to the next page or row group by itself"></button><button class="btn sm" data-pv="charts" id="pv-chart" title="Charts on this page: follow one, set one up, or use the row marker"></button><button class="btn sm" data-pv="key" id="pv-key" style="display:none">Key</button><button class="btn sm" data-pv="settings" title="Name, pages, charts and reading options">Settings</button><button class="btn sm dark" data-pv="setup" title="Step-by-step setup: name, pages, key, charts">Setup</button></div>
     </div>
     <div id="pv-rep"></div>
     <div class="pv-scroll" id="pv-scroll"><div class="pv-wrap" id="pv-wrap"><canvas id="pv-canvas"></canvas><div id="pv-rows"></div><div class="pv-band" id="pv-band"><i class="pv-grip" id="pv-grip"></i></div></div><div class="empty" id="pv-msg">Loading pattern…</div></div>
@@ -82,6 +82,7 @@ async function patternView(p, pat) {
     }
     const [a, b] = pvRange(); PV.n = pvSnap(clamp(pat.page || 1, a, b));
     $('#pv-msg').remove(); pvBind(); pvRender();
+    if (window.PV_SETUP) { window.PV_SETUP = false; pvWizard(); }
   } catch (e) {
     const m = $('#pv-msg'); if (m) m.innerHTML = `<h2>Couldn't open this file</h2><p>${esc(e.message || e)}</p>`;
   }
@@ -148,7 +149,7 @@ const chartLabel = t => /^\s*(?:rows?|rnds?|rounds?)\s*\d+\s*(?:\([^)]*\))?\s*$/
 const realRow = t => { const m = t.match(/^\s*[A-Za-z\- ]+?\s*\d+(?:\s*(?:to|and|[-\u2013\u2014&])\s*\d+)?(?:\s*\([^)]*\))*/); const rest = m ? t.slice(m[0].length) : t; return /^\s*[:;]/.test(rest) || /:/.test(t.slice(0, 48)) || /^\s*(?:\*|[a-z]|[A-Z][a-z]?\d*\b)/.test(rest); };
 async function pvAnalyze(n) {
   if (PV.boxes[n]) return PV.boxes[n];
-  const page = await PV.doc.getPage(n), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent(), items = [];
+  const page = await PV.doc.getPage(n), vp = pgVp(page, 1, PV.pat, n), tc = await page.getTextContent(), items = [];
   for (const i of tc.items) {
     if (!i.str || !i.str.trim()) continue;
     const t = pdfjsLib.Util.transform(vp.transform, i.transform), h = Math.hypot(t[2], t[3]) || 10;
@@ -209,7 +210,7 @@ async function pvRender() {
   let cssH;
   if (PV.doc) {
     const page = await PV.doc.getPage(PV.n); if (tok !== PV.token) return;
-    const v1 = page.getViewport({ scale: 1 }), sc = cssW / v1.width, vp = page.getViewport({ scale: sc * dpr });
+    const v1 = pgVp(page, 1, pat, PV.n), sc = cssW / v1.width, vp = pgVp(page, sc * dpr, pat, PV.n);
     const off = document.createElement('canvas'); off.width = vp.width; off.height = vp.height;
     await page.render({ canvasContext: off.getContext('2d'), viewport: vp }).promise; if (tok !== PV.token) return;
     cv.width = off.width; cv.height = off.height; cv.getContext('2d').drawImage(off, 0, 0); cssH = vp.height / dpr;
@@ -249,7 +250,7 @@ function pvToggles() {
   const f = $('#pv-focus'), a = $('#pv-auto'); if (!f) return;
   f.textContent = 'Focus'; f.classList.toggle('dark', !!PV.pat.focus); f.setAttribute('aria-pressed', !!PV.pat.focus);
   a.textContent = 'Auto'; a.classList.toggle('dark', !!PV.pat.auto); a.setAttribute('aria-pressed', !!PV.pat.auto);
-  const c = $('#pv-chart'); if (c) { const on = !!(PV.pat.free && PV.pat.free[PV.n]); c.textContent = 'Chart'; c.classList.toggle('dark', on); c.setAttribute('aria-pressed', on); }
+  const c = $('#pv-chart'); if (c) { const on = !!(PV.pat.free && PV.pat.free[PV.n]); c.textContent = 'Charts'; c.classList.toggle('dark', on); c.setAttribute('aria-pressed', on); }
   const k = $('#pv-key'); if (k) k.style.display = PV.doc || PV.pat.type === 'pdf' ? (PV.pat.key ? '' : 'none') : 'none';
 }
 function pvVisible() {
@@ -357,31 +358,124 @@ function pvBar() {
 }
 
 // ---------- settings dialog ----------
+// a full-screen sheet (the same on every screen size) for settings and the setup steps
+function pwShell(title, body, foot) {
+  document.getElementById('pw')?.remove();
+  const d = document.createElement('div'); d.id = 'pw'; d.className = 'cf';
+  d.innerHTML = `<div class="cf-top"><button class="btn sm" data-pv="pwclose">‹ Back</button><b>${title}</b><span></span></div><div class="cf-scroll">${body}</div>${foot ? `<div class="btns" style="padding-top:8px">${foot}</div>` : ''}`;
+  document.body.appendChild(d); document.body.style.overflow = 'hidden';
+}
+const pwClose = () => { document.getElementById('pw')?.remove(); document.body.style.overflow = ''; };
+const pvDismiss = () => { closeDialog(); pwClose(); };
+// ---------- the setup steps: name · pages · key · charts · reading ----------
+let PW = null;
+const PW_STEPS = 5;
+function pvWizard() {
+  const { p, pat } = PV; PW = { step: 1, name: pat.name, pg: {}, key: pat.key ? [...pat.key] : [], size: (pat.sizeIdx ?? p.sizeIdx ?? 0) + 1, snap: pat.snap !== false, skipColor: pat.skipColor !== false, showRows: !!pat.showRows, rowKey: pat.rowKey || DEFAULT_KEYS, chartPage: PV.n };
+  p.sections.forEach(s => { PW.pg[s.id] = pat.sp[s.id] ? [...pat.sp[s.id]] : []; }); pwView();
+}
+function pwRead() {
+  if (!PW) return; const v = id => { const e = document.getElementById(id); return e ? e.value : undefined; }, c = id => { const e = document.getElementById(id); return e ? e.checked : undefined; }, n = x => parseInt(x) || 0;
+  if (v('pw-name') !== undefined) PW.name = v('pw-name').trim();
+  PV.p.sections.forEach(s => { if (v('pw-a-' + s.id) !== undefined) PW.pg[s.id] = [n(v('pw-a-' + s.id)), n(v('pw-b-' + s.id))]; });
+  if (v('pw-ka') !== undefined) PW.key = [n(v('pw-ka')), n(v('pw-kb'))]; if (v('pw-size') !== undefined) PW.size = n(v('pw-size')) || 1;
+  if (v('pw-cpage') !== undefined) PW.chartPage = n(v('pw-cpage')) || PV.n;
+  if (c('pw-snap') !== undefined) { PW.snap = c('pw-snap'); PW.skipColor = c('pw-color'); PW.showRows = c('pw-show'); PW.rowKey = v('pw-key').trim() || DEFAULT_KEYS; }
+}
+function pwApply() {
+  const { p, pat } = PV, W = PW; if (!W) return;
+  if (W.name) { pat.name = W.name; const h = document.querySelector('.pv-top h2'); if (h) h.textContent = pat.name; }
+  p.sections.forEach(s => { const r = W.pg[s.id] || []; if (r[0]) pat.sp[s.id] = [r[0], r[1] || r[0]]; else delete pat.sp[s.id]; if (pat.pg) delete pat.pg[s.id]; });
+  const k = W.key || []; if (k[0] && pat.type === 'pdf') pat.key = [Math.min(k[0], pat.pages), clamp(k[1] || k[0], Math.min(k[0], pat.pages), pat.pages)]; else delete pat.key;
+  pat.sizeIdx = Math.max(0, W.size - 1); pat.snap = W.snap; pat.skipColor = W.skipColor; pat.showRows = W.showRows; pat.rowKey = W.rowKey && W.rowKey !== DEFAULT_KEYS ? W.rowKey : ''; pat.loop = null;
+  PV.boxes = {}; save(); pvToggles(); { const k2 = pvSnap(PV.n); if (k2 !== PV.n) { PV.n = k2; pat.page = k2; } } pvRender();
+}
+function pwStep(d) { pwRead(); PW.step = clamp(PW.step + d, 1, PW_STEPS); pwView(); }
+async function pwChart() {
+  pwRead(); const { pat } = PV, n = clamp(PW.chartPage || PV.n, 1, pat.pages || 1); pwApply(); pwClose();
+  PV.n = n; pat.page = n; PV.want = null; save(); await pvRender(); followOpen();
+}
+function pwView() {
+  const { p, pat } = PV, W = PW, st = W.step, hint = t => `<div class="label" style="margin:0 2px 12px">${t}</div>`;
+  let body = '';
+  if (st === 1) body = `${hint('What do you want to call this pattern? It shows in the project and at the top of the viewer.')}<label class="field"><span>Name</span><input id="pw-name" value="${esc(W.name)}"></label>
+    ${pat.type === 'pdf' ? hint(`${pat.pages} page${pat.pages === 1 ? '' : 's'} · the file is “${esc((pat.name || '').slice(0, 60))}”.`) : ''}`;
+  if (st === 2) body = `${hint('Which pages cover each part of the project? Leave a part empty if the pattern does not split that way. You can change this later in Settings.')}
+    ${p.sections.map(s => { const r = W.pg[s.id] || []; return `<div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;align-items:end"><div style="padding-bottom:14px;font-weight:500">${esc(s.name)}</div>
+      <label class="field"><span>From page</span><input type="number" min="1" max="${pat.pages}" id="pw-a-${s.id}" value="${r[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" max="${pat.pages}" id="pw-b-${s.id}" value="${r[1] || ''}"></label></div>`; }).join('')}`;
+  if (st === 3) body = `${hint('The abbreviations or key pages are available from a Key button while you knit.')}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="field"><span>Key from page</span><input type="number" min="1" max="${pat.pages}" id="pw-ka" value="${(W.key || [])[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" max="${pat.pages}" id="pw-kb" value="${(W.key || [])[1] || ''}"></label></div>
+    <label class="field"><span>Which size are you knitting? Its position in the pattern's size list (1 = first, 2 = second…). Used for repeat counts like “another 4 (4, 5, 5, 6) times”.</span><input type="number" min="1" id="pw-size" value="${W.size}"></label>`;
+  if (st === 4) { const ch = pvPatCharts(); body = `${hint('Does this pattern have charts you want to follow? Pick the page with the chart. The chart steps ask what is on it (colourwork, cables, lace, shaping), turn a sideways page upright, and put pieces together in the order you work them.')}
+    ${ch.length ? `<div class="label" style="margin:0 2px 6px">Already made</div><div class="sym-picks" style="margin-top:0">${ch.map(c => `<button class="btn" data-pv="openlinked" data-id="${c.id}">Follow · ${esc(c.name || 'Chart')}</button>`).join('')}</div>` : ''}
+    <label class="field"><span>Page with the chart</span><input type="number" min="1" max="${pat.pages}" id="pw-cpage" value="${W.chartPage}"></label>
+    <button class="btn dark" style="width:100%;margin-bottom:8px" data-pv="pwchart">Set up a chart from this page</button>
+    ${hint('This saves what you have entered so far and opens the chart steps. You can come back with Setup for more charts, or skip this step.')}`; }
+  if (st === 5) body = `${hint('How should rows be found on each page?')}
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="pw-snap" ${W.snap ? 'checked' : ''}> Snap the marker to detected rows (PDFs with text)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="pw-color" ${W.skipColor ? 'checked' : ''}> Skip coloured text (notes and headings)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="pw-show" ${W.showRows ? 'checked' : ''}> Outline the rows it found, so you can check them</label>
+    <label class="field"><span>A row starts with these words (comma-separated)</span><input id="pw-key" value="${esc(W.rowKey)}"></label>`;
+  const foot = `${st > 1 ? '<button class="btn" data-pv="pwprev">‹ Back</button>' : '<button class="btn" data-pv="pwclose">Cancel</button>'}${st < PW_STEPS ? '<button class="btn dark" data-pv="pwnext">Next</button>' : '<button class="btn dark" data-pv="pwfinish">Finish</button>'}`;
+  pwShell(`Pattern setup · step ${st} of ${PW_STEPS}`, body, foot);
+}
+// the charts that belong to this pattern: made from its pages, or linked to them
+function pvPatCharts() {
+  const pat = PV.pat, ids = new Set(); Object.values(pat.sc || {}).forEach(l => l.forEach(i => ids.add(i))); Object.values(pat.cf || {}).forEach(c => c && c.chartId && ids.add(c.chartId));
+  (PV.p.charts || []).forEach(ch => { if ((ch.src && ch.src.pat === pat.id) || (ch.from && ch.from.pat === pat.id)) ids.add(ch.id); });
+  return [...ids].map(i => (PV.p.charts || []).find(x => x.id === i)).filter(Boolean);
+}
+// "Charts" on the toolbar: follow a chart made from this page, make one, or use the row marker on the printed chart
+function pvChartTools() {
+  const { pat } = PV, l = pvLinked(), on = !!(pat.free && pat.free[PV.n]);
+  pwShell(`Charts on page ${PV.n}`, `
+    ${l.length ? `<div class="label" style="margin-bottom:8px">Made from this page</div><div class="sym-picks" style="margin-top:0">${l.map(ch => `<button class="btn dark" data-pv="openlinked" data-id="${ch.id}">Follow · ${esc(ch.name || 'Chart')}</button>`).join('')}</div>` : '<div class="label" style="margin-bottom:10px">No chart has been made from this page yet.</div>'}
+    <button class="btn" style="width:100%;margin-bottom:6px" data-pv="chartnew">${l.length ? 'Make another chart from this page' : 'Set up a chart from this page'}</button>
+    <div class="label" style="margin:0 2px 14px">Reads the printed chart: colourwork, cables, lace or shaping. It walks you through it in steps.</div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:6px 0 14px">
+    <button class="btn" style="width:100%;margin-bottom:6px" data-pv="chartmark">${on ? 'Turn off' : 'Turn on'} the row marker for a printed chart</button>
+    <div class="label" style="margin:0 2px 14px">Skips row detection on this page so you can size the marker to one row of the printed chart, with Thinner and Thicker.</div>`, '<button class="btn" data-pv="pwclose">Close</button>');
+}
+// pattern setup: name, which pages are which section, charts, and how rows are read
 function pvSettings() {
-  const { p, pat } = PV;
+  const { p, pat } = PV, ch = pvPatCharts();
   const rows = p.sections.map(s => { const r = pat.sp[s.id] || []; return `<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;align-items:end"><div style="padding-bottom:14px;font-weight:500">${esc(s.name)}</div>
     <label class="field"><span>From page</span><input type="number" min="1" id="sp-a-${s.id}" value="${r[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" id="sp-b-${s.id}" value="${r[1] || ''}"></label></div>`; }).join('');
-  openDialog(`<h2>Pattern settings</h2>
-    <div class="label" style="margin-bottom:8px">Which pages cover each section? (${pat.pages} page${pat.pages === 1 ? '' : 's'})</div>${rows}
-    <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;align-items:end"><div style="padding-bottom:14px;font-weight:500">Key / abbreviations</div>
-    <label class="field"><span>From page</span><input type="number" min="1" id="k-a" value="${(pat.key || [])[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" id="k-b" value="${(pat.key || [])[1] || ''}"></label></div>
-    ${pat.type === 'pdf' ? `<button class="btn sm" style="margin:-4px 0 14px" data-pv="keycur">Use the page I'm on (p. ${PV.n})</button>` : ''}
-    <label style="display:flex;gap:8px;align-items:center;margin:4px 0 14px"><input type="checkbox" id="s-sec" ${pat.secOnly !== false ? 'checked' : ''}> Only show the current section's pages</label>
-    <hr style="border:0;border-top:1px solid var(--line);margin:6px 0 14px">
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-snap" ${pat.snap !== false ? 'checked' : ''}> Snap the marker to detected rows (PDFs with text)</label>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-color" ${pat.skipColor !== false ? 'checked' : ''}> Skip coloured text (notes and headings)</label>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-show" ${pat.showRows ? 'checked' : ''}> Outline the rows it found, so you can check them</label>
-    <label class="field"><span>Which size are you knitting? (position in the pattern's size list: 1 = first, 2 = second…). Used for repeat counts like "another 4 (4, 5, 5, 6) times".</span><input type="number" min="1" id="s-size" value="${(pat.sizeIdx ?? PV.p.sizeIdx ?? 0) + 1}"></label>
-    <label class="field"><span>A row starts with these words (comma-separated)</span><input id="s-key" value="${esc(pat.rowKey || DEFAULT_KEYS)}"></label>
-    <div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn dark" data-pv="savesettings">Save</button></div>`);
+  const byPage = {}; ch.forEach(c => { const pg = c.src ? c.src.page : c.from ? c.from.page : 0; (byPage[pg] = byPage[pg] || []).push(c); });
+  pwShell('Settings', `
+    <div class="seg" style="margin-bottom:14px"><button class="on" data-pv="suptab" data-t="a">Details</button><button data-pv="suptab" data-t="b">Charts</button><button data-pv="suptab" data-t="c">Reading</button></div>
+    <div class="sup" data-p="a">
+      <label class="field"><span>Name</span><input id="s-name" value="${esc(pat.name)}"></label>
+      <div class="label" style="margin:4px 0 8px">Which pages cover each section? (${pat.pages} page${pat.pages === 1 ? '' : 's'})</div>${rows}
+      <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;align-items:end"><div style="padding-bottom:14px;font-weight:500">Key / abbreviations</div>
+      <label class="field"><span>From page</span><input type="number" min="1" id="k-a" value="${(pat.key || [])[0] || ''}"></label><label class="field"><span>To page</span><input type="number" min="1" id="k-b" value="${(pat.key || [])[1] || ''}"></label></div>
+      ${pat.type === 'pdf' ? `<button class="btn sm" style="margin:-4px 0 14px" data-pv="keycur">Use the page I'm on (p. ${PV.n})</button>` : ''}
+      <label style="display:flex;gap:8px;align-items:center;margin:4px 0 14px"><input type="checkbox" id="s-sec" ${pat.secOnly !== false ? 'checked' : ''}> Only show the current section's pages</label>
+      <label class="field"><span>Which size are you knitting? (position in the pattern's size list: 1 = first, 2 = second…). Used for repeat counts like "another 4 (4, 5, 5, 6) times".</span><input type="number" min="1" id="s-size" value="${(pat.sizeIdx ?? PV.p.sizeIdx ?? 0) + 1}"></label>
+    </div>
+    <div class="sup" data-p="b" style="display:none">
+      <div class="label" style="margin-bottom:8px">${ch.length ? 'Charts made from this pattern' : 'No charts yet.'}</div>
+      ${Object.keys(byPage).sort((x, y) => x - y).map(pg => `<div class="meta" style="margin:8px 2px 4px">${+pg ? 'Page ' + pg : 'Other'}</div><div class="sym-picks" style="margin:0 0 6px">${byPage[pg].map(c => `<button class="btn" data-pv="openlinked" data-id="${c.id}">Follow · ${esc(c.name || 'Chart')}</button>`).join('')}</div>`).join('')}
+      <button class="btn dark" style="width:100%;margin:10px 0 6px" data-pv="chartnew">Set up a chart from page ${PV.n}</button>
+      <div class="label" style="margin:0 2px 8px">Go to the page with the chart first. The steps ask what is on it (colourwork, cables, lace, shaping), turn a sideways page upright, and let you put pieces together in the order you work them.</div>
+      <button class="btn" style="width:100%" data-pv="chartmark">${pat.free && pat.free[PV.n] ? 'Turn off' : 'Turn on'} the row marker for a printed chart on page ${PV.n}</button>
+    </div>
+    <div class="sup" data-p="c" style="display:none">
+      <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-snap" ${pat.snap !== false ? 'checked' : ''}> Snap the marker to detected rows (PDFs with text)</label>
+      <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-color" ${pat.skipColor !== false ? 'checked' : ''}> Skip coloured text (notes and headings)</label>
+      <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="s-show" ${pat.showRows ? 'checked' : ''}> Outline the rows it found, so you can check them</label>
+      <label class="field"><span>A row starts with these words (comma-separated)</span><input id="s-key" value="${esc(pat.rowKey || DEFAULT_KEYS)}"></label>
+    </div>
+    `, '<button class="btn" data-pv="pwclose">Cancel</button><button class="btn dark" data-pv="savesettings">Save</button>');
 }
 function pvSaveSettings() {
   const { p, pat } = PV;
+  { const nm = $('#s-name').value.trim(); if (nm) pat.name = nm; const h = document.querySelector('.pv-top h2'); if (h) h.textContent = pat.name; }
   p.sections.forEach(s => { const a = parseInt($('#sp-a-' + s.id).value), b = parseInt($('#sp-b-' + s.id).value); if (a) pat.sp[s.id] = [a, b || a]; else delete pat.sp[s.id]; if (pat.pg) delete pat.pg[s.id]; });
   const ka = parseInt($('#k-a').value), kb = parseInt($('#k-b').value); if (ka && pat.type === 'pdf') pat.key = [Math.min(ka, pat.pages), clamp(kb || ka, Math.min(ka, pat.pages), pat.pages)]; else delete pat.key;
   pat.secOnly = $('#s-sec').checked; pat.snap = $('#s-snap').checked; pat.skipColor = $('#s-color').checked; pat.sizeIdx = Math.max(0, (parseInt($('#s-size').value) || 1) - 1); pat.loop = null; pat.showRows = $('#s-show').checked;
   const k = $('#s-key').value.trim(); pat.rowKey = k && k !== DEFAULT_KEYS ? k : '';
-  PV.boxes = {}; closeDialog(); save(); pvToggles();
+  PV.boxes = {}; pvDismiss(); save(); pvToggles();
   { const k = pvSnap(PV.n); if (k !== PV.n) { PV.n = k; pat.page = k; } }
   pvRender();
 }
@@ -395,7 +489,7 @@ async function pvKey() {
     <div id="key-box" class="keybox"><div class="label" id="key-load">Loading…</div></div>`);
   const box = $('#key-box'), dpr = Math.min(2, window.devicePixelRatio || 1);
   for (let n = a; n <= b; n++) {
-    const page = await PV.doc.getPage(n), w = Math.max(320, box.clientWidth - 4), v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: w / v1.width * dpr * 1.6 });
+    const page = await PV.doc.getPage(n), w = Math.max(320, box.clientWidth - 4), v1 = pgVp(page, 1, PV.pat, n), vp = pgVp(page, w / v1.width * dpr * 1.6, PV.pat, n);
     const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; cv.style.width = '100%';
     await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     const l = $('#key-load'); if (l) l.remove(); box.appendChild(cv);
@@ -408,12 +502,13 @@ function pvAction(k, el) {
     pages: () => vpgOpen(),
     prev: () => { const k = pvStepPage(PV.n, -1); if (k) pvGoPage(k, 0); },
     next: () => { const k = pvStepPage(PV.n, 1); if (k) pvGoPage(k, 0); },
+    rot: () => { pat.rot = pat.rot || {}; pat.rot[PV.n] = ((pat.rot[PV.n] || 0) + 90) % 360; if (!pat.rot[PV.n]) delete pat.rot[PV.n]; if (pat.cf) delete pat.cf[PV.n]; delete PV.boxes[PV.n]; save(); pvRender(); },
     zin: () => { pat.zoom = clamp(+(pat.zoom + .25).toFixed(2), 1, 3); save(); pvRender(); },
     zout: () => { pat.zoom = clamp(+(pat.zoom - .25).toFixed(2), 1, 3); save(); pvRender(); },
     hin: () => { const m = pvMark(); m.h = clamp(m.h * 1.4, pvMinH(), .3); pvBand(); save(); },
     hout: () => { const m = pvMark(); m.h = clamp(m.h / 1.4, pvMinH(), .3); pvBand(); save(); },
     viewchart: () => { const l = pvLinked(); if (l.length === 1) followChartOpen(PV.p.id, l[0].id); else if (l.length) openDialog(`<h2>Which chart?</h2><div class="sym-picks">${l.map(ch => `<button class="btn" data-pv="openlinked" data-id="${ch.id}">${esc(ch.name)}</button>`).join('')}</div>`); },
-    openlinked: () => { closeDialog(); followChartOpen(PV.p.id, el.dataset.id); },
+    openlinked: () => { pvDismiss(); followChartOpen(PV.p.id, el.dataset.id); },
     focus: () => { pat.focus = !pat.focus; pvToggles(); pvBand(); save(); },
     auto: () => { pat.auto = !pat.auto; pvToggles(); save(); },
     follow: () => followOpen(),
@@ -428,7 +523,10 @@ function pvAction(k, el) {
     repmore: () => { const L = pat.loop; if (L) { L.left++; L.total++; save(); pvRepUi(); } },
     repstop: () => { const L = pat.loop, steps = pvSteps(); if (!L || !steps) return; pat.loop = null; pvMark().ix = clamp(L.exitIx, 0, steps.length - 1); pvBand(); save(); pvVisible(); },
     timer: () => { startSession(PV.p.id, selectedSection(PV.p)); pvBar(); },
-    settings: pvSettings, savesettings: pvSaveSettings, key: pvKey, finish: finishDialog,
+    settings: pvSettings, setup: pvWizard, charts: pvChartTools, pwclose: pvDismiss, chartnew: () => { pvDismiss(); followOpen(); }, chartmark: () => { pvDismiss(); go.chartmode(); },
+    pwnext: () => pwStep(1), pwprev: () => pwStep(-1), pwfinish: () => { pwRead(); pwApply(); pvDismiss(); }, pwchart: pwChart,
+    suptab: () => { document.querySelectorAll('.sup').forEach(d => { d.style.display = d.dataset.p === el.dataset.t ? '' : 'none'; }); document.querySelectorAll('[data-pv=suptab]').forEach(b => b.classList.toggle('on', b === el)); },
+    savesettings: pvSaveSettings, key: pvKey, finish: finishDialog,
     pause: () => { const a = S.active; if (!a) return; if (a.resumedAt) { a.acc = elapsed(a); a.resumedAt = null; } else a.resumedAt = Date.now(); save(); pvBar(); },
     keycur: () => { $('#k-a').value = PV.n; $('#k-b').value = PV.n; },
     keyzoom: () => { const b = $('#key-box'); b.classList.toggle('zoomed'); },

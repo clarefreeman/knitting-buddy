@@ -79,7 +79,7 @@ async function wpPump() {
     try {
       let url;
       if (pat.type === 'pdf') {
-        const page = await (await wpDoc(pat)).getPage(+n), vp0 = page.getViewport({ scale: 1 }), sc = 220 / vp0.width, vp = page.getViewport({ scale: sc }), c = document.createElement('canvas');
+        const page = await (await wpDoc(pat)).getPage(+n), vp0 = pgVp(page, 1, pat, +n), sc = 220 / vp0.width, vp = pgVp(page, sc, pat, +n), c = document.createElement('canvas');
         c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; url = c.toDataURL('image/jpeg', .7);
       } else url = URL.createObjectURL(await wpBlob(pat));
       WZP.thumbs.set(key, url); document.querySelectorAll(`img[data-th="${key}"]`).forEach(im => { im.src = url; });
@@ -123,7 +123,7 @@ async function wpPaint() {
   const token = WZP.tok = (WZP.tok || 0) + 1;
   try {
     if (pat.type === 'pdf') {
-      const page = await (await wpDoc(pat)).getPage(n), vp0 = page.getViewport({ scale: 1 }), sc = Math.min(2.2, 900 / vp0.width), vp = page.getViewport({ scale: sc });
+      const page = await (await wpDoc(pat)).getPage(n), vp0 = pgVp(page, 1, pat, n), sc = Math.min(2.2, 900 / vp0.width), vp = pgVp(page, sc, pat, n);
       if (token !== WZP.tok) return; cv.width = vp.width; cv.height = vp.height; await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     } else {
       const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(WZP.blobs.get(pat.id) || null); });

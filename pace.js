@@ -83,8 +83,15 @@ function paceProgress(p) {
 function paceRate(pts, at, total) {
   const upTo = pts.filter(q => q.t <= at); if (!upTo.length) return 0;
   const from = Math.max(upTo[0].t, at - 28 * 864e5), before = upTo.filter(q => q.t < from), base = before.length ? before[before.length - 1].done : 0, now = upTo[upTo.length - 1].done;
-  const days = Math.max(7, (at - Math.min(from, upTo[0].t)) / 864e5);
+  const days = Math.max(3, (at - from) / 864e5); // days in the window, at least 3 so a project you've only just begun isn't judged on a day or two
   return (now - base) / days; // units per day
+}
+// when you'd finish at your recent pace (the same figure the Progress and Finish date views use); null if there isn't enough to go on
+function paceProjected(p) {
+  const P = paceProgress(p); if (!P.total || !P.pts.length) return null;
+  const left = P.total - P.done; if (left <= 0) return null;
+  const r = paceRate(P.pts, Date.now(), P.total); if (!(r > 0)) return null;
+  const t = Date.now() + left / r * 864e5; return t - Date.now() < 3 * 365 * 864e5 ? t : null;
 }
 const pDate = t => fmtD(new Date(t), { month: 'short', day: 'numeric', year: 'numeric' });
 const pBand = ys => { if (ys.length < 8) return {}; const a = [...ys].sort((x, y) => x - y), q = f => a[Math.floor((a.length - 1) * f)], l = q(.05), h = q(.95), sp = (h - l) || h || 1; return { lo: Math.max(0, l - sp * .25), hi: h + sp * .25 }; };

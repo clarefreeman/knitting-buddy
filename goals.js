@@ -70,7 +70,9 @@ function goalsCard(p, st) {
     const left = gLeft(fb), rowsLeft = Math.round(st.targetRows * (1 - st.pct)), start = infoStart(p), days = gDays();
     let tag = '', mark = null;
     const useT = st.remaining > 0 && !st.missing, nd = Math.max(1, gKnitDays(fb, days)), per = left >= 0 ? (useT ? st.remaining / nd : rowsLeft / nd) : 0, avg = useT ? gAvgSecPerDay(p) : gAvgPerDay(p);
+    const proj = left >= 0 && st.targetRows && typeof paceProjected === 'function' ? paceProjected(p) : null, lateDays = proj ? Math.ceil((proj - (+fb + 864e5)) / 864e5) : 0;
     if (left < 0) tag = '<span class="pill pink">Past due</span>';
+    else if (proj) tag = lateDays <= 0 ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>';
     else if (start && fb > start) { mark = Math.min(1, Math.max(0, (iToday() - start) / (fb - start))); tag = st.targetRows ? (st.wp >= mark - .03 ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>') : ''; }
     else if (per && avg) tag = avg >= per ? '<span class="pill green">On track</span>' : '<span class="pill gold">Behind</span>';
     const when = left < 0 ? `${plural(-left, 'day')} past the date` : left === 0 ? 'Due today' : `${plural(left, 'day')} left`;
@@ -78,7 +80,7 @@ function goalsCard(p, st) {
       <div class="label">${when}${rowsLeft ? ` · ${st.remaining > 0 && !st.missing ? '≈ ' + fmtDur(st.remaining) + ' of knitting to go' : fmtNum(rowsLeft) + ' rows to go'}` : ''}</div>
       ${st.targetRows ? gBar(st.wp, '#1e4641', mark) : ''}
       ${st.targetRows ? `<div class="gsplit"><span>${Math.round(st.wp * 100)}% done</span>${mark != null ? `<span class="gmark">pace line ${Math.round(mark * 100)}%</span>` : ''}</div>` : ''}
-      ${per ? `<div class="gnote">Needs about <b>${useT ? fmtDur(per) : Math.ceil(per) + ' rows'} a ${gAllDays(days) ? 'day' : 'knitting day'}</b>.${avg ? ` You're averaging ${useT ? fmtDur(avg) : Math.round(avg)}.` : ''}</div>` : ''}${gPencil}</button>`);
+      ${proj ? `<div class="gnote">At your recent pace you'd finish <b>${pDate(proj)}</b>${lateDays > 0 ? `, ${plural(lateDays, 'day')} after the date` : ''}.</div>` : ''}${per ? `<div class="gnote">Needs about <b>${useT ? fmtDur(per) : Math.ceil(per) + ' rows'} a ${gAllDays(days) ? 'day' : 'knitting day'}</b>.${avg ? ` You're averaging ${useT ? fmtDur(avg) : Math.round(avg)}.` : ''}</div>` : ''}${gPencil}</button>`);
   }
   // each week
   const g = S.goals;

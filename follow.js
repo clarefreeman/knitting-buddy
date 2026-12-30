@@ -8,14 +8,17 @@ const CF_BELOW = 2, CF_ZOOMS = [32, 22, 16, 11, 8]; // columns on screen, zoomed
 const cfZoomIx = c => clamp(c.zoom == null ? 2 : c.zoom, 0, CF_ZOOMS.length - 1);
 const cfNames = c => Object.assign({ d: 'Dark', l: 'Light', m: 'Light +' }, c.names || {});
 
-async function cfPageCanvas() { return PV.doc ? cfRenderPage(PV.doc, PV.n) : cfImgCanvas(PV.img); }
+// a PDF page the knitter has turned (a chart printed sideways): pat.rot[page] = 90 / 180 / 270 on top of the page's own turn
+const pgRot = (pat, n) => (pat && pat.rot && pat.rot[n]) || 0;
+const pgVp = (page, scale, pat, n) => page.getViewport({ scale, rotation: ((page.rotate || 0) + pgRot(pat, n)) % 360 });
+async function cfPageCanvas() { return PV.doc ? cfRenderPage(PV.doc, PV.n, PV.pat) : cfImgCanvas(PV.img); }
 function cfImgCanvas(im) { const cv = document.createElement('canvas'); cv.width = im.naturalWidth || im.width; cv.height = im.naturalHeight || im.height; cv.getContext('2d').drawImage(im, 0, 0); return cv; }
-async function cfRenderPage(doc, n) {
+async function cfRenderPage(doc, n, pat) {
   let cv;
   {
-    const page = await doc.getPage(n), v1 = page.getViewport({ scale: 1 }); let sc = 3.3;
+    const page = await doc.getPage(n), v1 = pgVp(page, 1, pat, n); let sc = 3.3;
     while (v1.width * sc * v1.height * sc > 14e6 && sc > 1) sc -= .1;
-    const vp = page.getViewport({ scale: sc }); cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const vp = pgVp(page, sc, pat, n); cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
     const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
     await page.render({ canvasContext: x, viewport: vp }).promise;
   }
@@ -154,7 +157,7 @@ async function followOpen() {
       await new Promise(r => setTimeout(r, 30)); CF.det = cfDetect(CF.cv, lum);
       // several charts on the page, a shaped chart, or no plain grid found: read it as a chart drawn with symbols
       const sy = typeof symFind === 'function' ? symFind(CF.cv, lum) : [], shaped = sy.some(c => c.n < c.w * c.h * .97);
-      if (sy.length && (!CF.det || sy.length > 1 || shaped)) { CF.syms = sy; if (sy.length === 1) { symChoose(0); return; } CF.stage = 'sympick'; }
+      if (sy.length && (!CF.det || sy.length > 1 || shaped)) { symStart(sy); }
       else CF.stage = CF.det ? 'setup' : 'none';
     }
   } catch (e) { console.error(e); CF.stage = 'none'; CF.err = String(e && e.message || e); }
@@ -163,7 +166,7 @@ async function followOpen() {
 // Wizard: read a chart straight from a pattern page, with no screen in between — find the grid, read the squares, make the app chart
 async function cfAutoChart(p, pat, page, o) {
   const rec = await idb.get(pat.id); if (!rec) return null; let cv;
-  if (pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, page); }
+  if (pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, page, pat); }
   else { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(rec.blob); }); cv = cfImgCanvas(im); }
   const lum = cfLum(cv), det = cfDetect(cv, lum);
   if (typeof symFind === 'function') { const sy = symFind(cv, lum); if (sy.length === 1 && sy[0].n < sy[0].w * sy[0].h * .97) return symAutoChart(p, pat, page, cv, lum, sy[0], o); if (sy.length > 1) return sy[o.idx || 0] ? symAutoChart(p, pat, page, cv, lum, sy[o.idx || 0], o, o.idx || 0) : null; }
@@ -188,7 +191,7 @@ const cfOvLabel = () => ['Overlay: off', 'Overlay: half', 'Overlay: PDF'][CF.ov 
 async function cfOvLoad() {
   const s = CF.src; if (!s || (CF.ovCv && CF.ovCv.k === s.pat.id + ':' + s.page + (s.geo ? ':g' : ''))) return;
   const rec = await idb.get(s.pat.id); if (!rec) return; let cv;
-  if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page); }
+  if (s.pat.type === 'pdf') { await loadPdfJs(); const doc = await pdfjsLib.getDocument({ data: await rec.blob.arrayBuffer() }).promise; cv = await cfRenderPage(doc, s.page, s.pat); }
   else { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(rec.blob); }); cv = cfImgCanvas(im); }
   CF.ovCv = { k: s.pat.id + ':' + s.page + (s.geo ? ':g' : ''), cv, c: s.geo || s.pat.cf[s.page] };
 }
@@ -220,9 +223,9 @@ window.addEventListener('hashchange', () => { if (CF) followClose(); CFC = null;
 function cfBody() {
   const el = document.getElementById('cf'); if (!el || !CF) return;
   if (CF.stage === 'load') { el.innerHTML = `<div class="cf-top"><button class="btn sm" data-cf="close">‹ Pattern</button><b>Chart follower</b><span></span></div><div class="cf-msg">Reading the chart…</div>`; return; }
-  if (CF.stage === 'none') { el.innerHTML = `<div class="cf-top"><button class="btn sm" data-cf="close">‹ Pattern</button><b>Chart follower</b><span></span></div><div class="cf-msg">I couldn't find a grid of squares on page ${CF.page}${CF.err ? ' (error: ' + esc(CF.err) + ')' : ''}. This works on a printed chart with a visible stitch grid. For other pages, use <b>Chart</b> mode in the pattern.<div style="margin-top:12px"><button class="btn" data-cf="symmode">Try reading it as a symbol chart</button></div></div>`; return; }
+  if (CF.stage === 'none') { el.innerHTML = `<div class="cf-top"><button class="btn sm" data-cf="close">‹ Pattern</button><b>Chart follower</b><span></span></div><div class="cf-msg">I couldn't find a grid of squares on page ${CF.page}${CF.err ? ' (error: ' + esc(CF.err) + ')' : ''}. This works on a printed chart with a visible stitch grid. For other pages, use <b>Chart</b> mode in the pattern.<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${PV && PV.doc ? '<button class="btn" data-cf="symturn">⟳ Turn the page</button>' : ''}<button class="btn" data-cf="symmode">Try reading it as a symbol chart</button></div></div>`; return; }
   if (CF.stage === 'setup') return cfSetupView(el);
-  if (CF.stage === 'sympick' || CF.stage === 'symlegend') return symView(el);
+  if (CF.stage === 'symtype' || CF.stage === 'sympick' || CF.stage === 'symlegend' || CF.stage === 'symcabs') return symView(el);
   cfFollowView(el);
 }
 
@@ -355,8 +358,8 @@ function cfMini() {
 }
 function cfChartChip(q, ix) {
   const ci = q.kind >> 5, sy = SYMS[q.kind & 31], col = CF.chart.colors[ci] || '#fff', dark = lum(col) < 140, yn = chYarnName(CF.p, CF.chart, ci);
-  const what = sy && sy.id !== 'k' ? CF.chart.round || CF.cf.r % 2 === 0 ? sy.rs : sy.ws : ''; // a stitch other than a plain knit is named; the colour only if the chart uses more than one
-  const multi = CF.chart.col.some(row => row.some(v => v));
+  const plainMulti = CF.chart.col.some(row => row.some(v => v)), what = sy && (sy.id !== 'k' || !plainMulti) ? (CF.chart.round || CF.cf.r % 2 === 0 ? sy.rs : sy.ws) + (sy.span > 1 ? ' ×' + +(q.n / sy.span).toFixed(1) : '') : ''; // a stitch other than a plain knit is named; the colour only if the chart uses more than one
+  const multi = plainMulti;
   return `<button class="cf-run ${ix === 0 ? 'now' : ''}" style="background:${col};color:${dark ? '#fff' : '#222433'};border-color:${dark ? col : '#222433'}" data-cf="run" data-ix="${ix}"><b>${q.n}</b><span>${[what, !multi && what ? '' : yn ? esc(yn) : 'Color ' + LETTERS[ci]].filter(Boolean).join(' · ')}</span></button>`;
 }
 function cfReadout() {
@@ -366,7 +369,7 @@ function cfReadout() {
   runs.innerHTML = done ? `<div class="cf-hint">${fin ? 'That was the last round of the chart.' : (times > 1 && pass < times ? `Pass ${pass} of ${times} worked. Tap Round done to start pass ${pass + 1} of this round.` : 'Every stitch in this round is worked. Tap Round done.')}</div>` :
     (CF.chart && CF.chart.rep && cfAtRepeatEnd(r, c.c) ? `<div class="cf-rep"><span><b>End of the repeat</b>Work it again, or carry on?</span><button class="btn dark" data-cf="repeat">↻ Repeat</button><button class="btn" data-cf="cont">Continue →</button></div>` : '') +
     `<div class="cf-runlist" dir="${cfDir(c, r) < 0 ? 'rtl' : 'ltr'}">${left.slice(0, 9).map((q, ix) => CF.chart ? cfChartChip(q, ix) : `<button class="cf-run ${q.kind} ${ix === 0 ? 'now' : ''}" data-cf="run" data-ix="${ix}"><b>${q.n}</b><span>${esc(nm[q.kind])}</span></button>`).join('')}${left.length > 9 ? `<span class="cf-more">+${left.length - 9} more</span>` : ''}</div>
-    <div class="cf-hint">${left.length - 1 ? `${left.length - 1} colour change${left.length === 2 ? '' : 's'} left in this round` : 'No more colour changes in this round'} · tap a block when you've worked it · read right to left</div>`;
+    <div class="cf-hint">${(w => left.length - 1 ? `${left.length - 1} ${w} change${left.length === 2 ? '' : 's'} left in this round` : `No more ${w} changes in this round`)(CF.chart && !CF.chart.col.some(row => row.some(v => v)) ? 'stitch' : 'colour')} · tap a block when you've worked it · read right to left</div>`;
   const zi = $('#cf-zin'), zo = $('#cf-zout'); if (zi) { zi.disabled = cfZoomIx(c) >= CF_ZOOMS.length - 1; zo.disabled = cfZoomIx(c) <= 0; }
   const b = $('#cf-done'); if (b) { b.classList.toggle('pulse', done); b.textContent = fin ? 'Finish chart' : 'Round done'; }
 }
@@ -583,7 +586,7 @@ async function cfRedetect() {
   try {
     CF.lum = CF.lum || cfLum(CF.cv); CF.det = cfDetect(CF.cv, CF.lum); CF.draft = null;
     const sy = typeof symFind === 'function' ? symFind(CF.cv, CF.lum) : [], shaped = sy.some(c => c.n < c.w * c.h * .97);
-    if (sy.length && (!CF.det || sy.length > 1 || shaped)) { CF.syms = sy; if (sy.length === 1) { symChoose(0); return; } CF.stage = 'sympick'; } else CF.stage = CF.det ? 'setup' : 'none';
+    if (sy.length && (!CF.det || sy.length > 1 || shaped)) { symStart(sy); return; } else CF.stage = CF.det ? 'setup' : 'none';
   } catch (e) { CF.stage = 'none'; } cfBody();
 }
 document.addEventListener('change', e => {

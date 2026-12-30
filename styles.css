@@ -565,3 +565,24 @@ dialog .wp-sticky { background: #fff; }
 .ptico-row { display: inline-flex; gap: 6px; }
 .ptico { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .ptico svg { width: 18px; height: 18px; flex: none; display: block; }
+
+/* chart setup steps */
+.sym-h { font: 600 15px var(--sans, inherit); margin: 14px 2px 6px; }
+.sym-opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px; margin-bottom: 8px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; }
+.sym-opt.on { border-color: #ed6c34; background: #fff7f1; }
+.sym-opt input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: #ed6c34; }
+.sym-opt span { display: grid; gap: 2px; } .sym-opt b { font-weight: 600; font-size: 15px; } .sym-opt em { font-style: normal; font-size: 13px; color: var(--muted); }
+.sym-g.nocol { grid-template-columns: 40px 1fr 1.4fr; }
+.sym-small { margin: 4px 0 12px; } .sym-small summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 8px 2px; }
+
+.sym-order { display: grid; gap: 8px; margin: 4px 0; }
+.sym-ord { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; }
+.sym-ord b { width: 20px; text-align: center; color: var(--muted); font-weight: 500; } .sym-ord select { flex: 1; min-width: 0; font-size: 15px; }
+.sym-flip { display: flex; gap: 4px; align-items: center; font-size: 13px; white-space: nowrap; }
+/* dialogs: always centred in the viewport, whatever the screen or what is open behind them */
+dialog[open] { position: fixed; inset: 0; margin: auto; height: fit-content; max-width: calc(100vw - 24px); box-sizing: border-box; }
+dialog[open].kb { inset: var(--vvt, 10px) 0 auto 0; }
+
+.sym-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 12px; }
+.sym-zoomwrap { overflow: auto; max-height: 62vh; border-radius: 12px; -webkit-overflow-scrolling: touch; }
+.sym-zoomwrap .cf-prev { max-width: none; }
